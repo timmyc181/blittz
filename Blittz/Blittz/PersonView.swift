@@ -17,6 +17,25 @@ enum PersonType: String {
     }
 }
 
+struct MatchPersonLabel: View {
+    let person: Person
+    let role: PersonType
+
+    var body: some View {
+        let year = person.year.trimmingCharacters(in: .whitespacesAndNewlines)
+        VStack(spacing: 3) {
+            Text(person.name)
+                .bold()
+                .foregroundStyle(.primary)
+            Text([year, role.rawValue.capitalized].filter { !$0.isEmpty }.joined(separator: " "))
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(.secondary)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .combine)
+    }
+}
+
 struct PersonView: View {
     @State private var isShowingPersonSheet = false
 
@@ -26,10 +45,7 @@ struct PersonView: View {
     @Namespace private var animation
     
     private var profileImage: some View {
-        PersonImage(person: person)
-            .frame(width: 44, height: 44)
-            .clipShape(RoundedRectangle(cornerRadius: 30))
-            .shadow(color: .black.opacity(0.15), radius: 8, y: 3)
+        PersonImage(person: person, portraitDiameter: 40, shadowOffsetY: 3)
             .matchedTransitionSource(id: "PERSON", in: animation)
 
     }
@@ -42,9 +58,9 @@ struct PersonView: View {
                 profileImage
 
                 Text(person.name)
-                    .font(.headline.weight(.semibold))
-                    .fixedSize(horizontal: false, vertical: true)
+                    .font(.subheadline.bold())
                     .foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .multilineTextAlignment(type.textAlignment)
             .padding(16)

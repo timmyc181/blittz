@@ -38,7 +38,7 @@ struct MatchView: View {
                 sheetOpen = true
             } label: {
                 ZStack(alignment: .bottom) {
-                    Text(match.score, format: .number.precision(.fractionLength(0...2)))
+                    Text(match.score, format: .number.precision(.fractionLength(0)))
                         .minimumScaleFactor(0.7)
                         .frame(width: 36, height: 36)
                         .foregroundStyle(.accent)
@@ -76,14 +76,7 @@ struct MatchView: View {
             Text(swapError ?? "")
         }
         .sheet(isPresented: $sheetOpen) {
-            MatchSheet(
-                big: match.big,
-                little: match.little,
-                score: match.score,
-                maximumScore: match.round.matchWeights.total,
-                bigRank: match.bigRank,
-                littleRank: match.littleRank
-            )
+            MatchSheet(match: match)
 //            .presentationDetents([.fraction(0.98)])
 //            .presentationDragIndicator(.visible)
 //            .preferredColorScheme(.dark)
@@ -136,18 +129,9 @@ struct MatchView: View {
 }
 
 #Preview {
-    PreviewView {
-        MatchView(
-            match: Match(
-                big: Person(name: "Piper Kennedy", year: "Sophomore", imageName: "SampleProfile1"),
-                little: Person(name: "Chloe Shaw", year: "Freshman", imageName: "SampleProfile2"),
-                score: 65,
-                bigRank: 1,
-                littleRank: 1,
-                round: Round(roundNumber: 1)
-            )
-        )
-        .padding()
+    PreviewView(matched: true) { round in
+        if let match = round.matches.first {
+            MatchView(match: match).padding()
+        }
     }
-
 }

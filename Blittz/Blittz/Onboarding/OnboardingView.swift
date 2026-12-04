@@ -2,14 +2,21 @@ import SwiftUI
 import SwiftData
 
 struct OnboardingView: View {
+    let session: GoogleSession
     var onComplete: () -> Void = {}
+    @State private var showsIntake = false
 
     var body: some View {
         NavigationStack {
-            ShareIntakeView(onImportComplete: onComplete)
+            WelcomeView(session: session) { showsIntake = true }
+                .navigationDestination(isPresented: $showsIntake) {
+                    ShareIntakeView(onImportComplete: onComplete)
+                        .navigationBarTitleDisplayMode(.inline)
+                }
         }
-
-//        .tint(.primary)
+        .onChange(of: session.state, initial: true) { _, state in
+            showsIntake = state == .signedIn
+        }
     }
 }
 
@@ -50,6 +57,6 @@ struct OnboardingBackground: View {
 }
 
 #Preview {
-    OnboardingView()
+    OnboardingView(session: GoogleSession())
         .modelContainer(for: [Person.self, Round.self, Match.self], inMemory: true)
 }

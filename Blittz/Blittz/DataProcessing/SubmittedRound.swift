@@ -79,6 +79,10 @@ nonisolated struct RequestBallots: Codable, Sendable {
         }
     }
 
+    func rankedChoices(for respondent: String) -> [(label: String, rank: Int)]? {
+        votes[respondent]?.sorted { $0.value < $1.value }.map { ($0.key, $0.value) }
+    }
+
     @MainActor func rank(from person: Person, for partner: Person) -> Int {
         votes[person.requestLabel]?[partner.requestLabel] ?? 0
     }

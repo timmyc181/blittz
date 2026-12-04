@@ -2,18 +2,36 @@ import SwiftUI
 
 struct PersonImage: View {
     let person: Person
+    var portraitDiameter: CGFloat? = nil
+    var shadowOffsetY: CGFloat = 0
 
     var body: some View {
         let urls = IntakePhotoLinks.imageURLs(in: person.photoURL)
         if !urls.isEmpty {
-            ImportedPortrait(urls: urls, placeholder: placeholder)
+            ImportedPortrait(urls: urls, placeholder: styled(placeholder)) { image in
+                styled(image.resizable().scaledToFill())
+            }
                 .id(urls)
         } else if !person.imageName.isEmpty {
-            Image(person.imageName)
-                .resizable()
-                .scaledToFill()
+            styled(Image(person.imageName).resizable().scaledToFill())
         } else {
-            placeholder
+            styled(placeholder)
+        }
+    }
+
+    @ViewBuilder
+    private func styled<Content: View>(_ content: Content) -> some View {
+        if let diameter = portraitDiameter {
+            let portrait = content.frame(width: diameter, height: diameter).clipShape(Circle())
+            portrait.background {
+                portrait
+                    .blur(radius: diameter * 0.05)
+                    .opacity(0.45)
+                    .offset(y: shadowOffsetY)
+                    .accessibilityHidden(true)
+            }
+        } else {
+            content
         }
     }
 
@@ -31,16 +49,17 @@ struct PersonImage: View {
 
 }
 
-private struct ImportedPortrait<Placeholder: View>: View {
+private struct ImportedPortrait<Placeholder: View, Content: View>: View {
     let urls: [URL]
     let placeholder: Placeholder
+    let content: (Image) -> Content
     @State private var index = 0
 
     var body: some View {
         AsyncImage(url: urls[index]) { phase in
             switch phase {
             case .success(let image):
-                image.resizable().scaledToFill()
+                content(image)
             case .failure:
                 placeholder.task(id: index) {
                     guard !Task.isCancelled, index + 1 < urls.count else { return }

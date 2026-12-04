@@ -14,26 +14,20 @@ struct SettingsSheet: View {
                     }
                     .navigationTitle("Google Account")
                 } label: {
-                    Label("Google Account", systemImage: "person.crop.circle")
-                        .fontWeight(.semibold)
-                        .foregroundStyle(.primary)
-                        .tint(.primary)
+                    settingsLabel("Google Account", symbol: "person.crop.circle.fill",
+                                  top: Color("TileBlueTop"), bottom: Color("TileBlueBottom"))
                 }
                 NavigationLink {
                     RosterSettingsView()
                 } label: {
-                    Label("Bigs and Littles", systemImage: "person.2")
-                        .fontWeight(.semibold)
-                        .foregroundStyle(.primary)
-                        .tint(.primary)
+                    settingsLabel("Bigs and Littles", symbol: "person.2.fill",
+                                  top: Color("TileGreenTop"), bottom: Color("TileGreenBottom"))
                 }
                 NavigationLink {
                     WeightSettingsView()
                 } label: {
-                    Label("Weights", systemImage: "slider.horizontal.3")
-                        .fontWeight(.semibold)
-                        .foregroundStyle(.primary)
-                        .tint(.primary)
+                    settingsLabel("Weights", symbol: "slider.horizontal.3",
+                                  top: Color("TileCoralTop"), bottom: Color("TileCoralBottom"))
                 }
             }
             .navigationTitle("Settings")
@@ -43,83 +37,104 @@ struct SettingsSheet: View {
             }
         }
     }
+
+    private func settingsLabel(_ title: LocalizedStringKey, symbol: String, top: Color, bottom: Color) -> some View {
+        Label {
+            Text(title).fontWeight(.semibold)
+        } icon: {
+            Image(systemName: symbol)
+                .resizable()
+                .scaledToFit()
+                .symbolRenderingMode(.monochrome)
+                .fontWeight(.semibold)
+                .frame(width: 16, height: 16)
+                .foregroundStyle(.white)
+                .frame(width: 28, height: 28)
+                .background(
+                    LinearGradient(colors: [top, bottom], startPoint: .top, endPoint: .bottom),
+                    in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+                )
+                .accessibilityHidden(true)
+        }
+    }
 }
 
 private struct WeightSettingsView: View {
     @State private var weights = MatchWeights.load()
-    @GestureState private var drag: DividerDrag?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @GestureState private var drag: CategoryDrag?
     @ScaledMetric(relativeTo: .subheadline) private var labelHeight = 32.0
     private let categories = MatchWeight.allCases
+    private let bandSpacing: CGFloat = 2
+    private let bandInset: CGFloat = 3
+    private let minimumDragHeight: CGFloat = 140
 
-    private struct DividerDrag {
-        let index: Int
-        let distance: CGFloat
+    private struct CategoryDrag {
+        let category: MatchWeight
+        let change: Double
+    }
+
+    private var displayedWeights: MatchWeights {
+        var current = weights
+        if let drag {
+            current[drag.category] += drag.change
+        }
+        return current
     }
 
     var body: some View {
+        let gapHeight = bandSpacing * CGFloat(categories.count - 1)
+        let fixedHeight = labelHeight * CGFloat(categories.count) + gapHeight + 2 * bandInset
         GeometryReader { bounds in
-            let height = max(bounds.size.height, labelHeight * CGFloat(categories.count) + 140)
-            let available = height - labelHeight * CGFloat(categories.count)
-            let current = drag.map { adjusted(at: $0.index, distance: $0.distance, available: available) } ?? weights
-            let unit = available / max(current.total, 1)
-            let heights = categories.map {
-                labelHeight + (current.total == 0 ? available / CGFloat(categories.count) : current[$0] * unit)
-            }
-
+            let available = max(minimumDragHeight, bounds.size.height - fixedHeight)
+            let current = displayedWeights
+            let total = current.total
+            let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
             ScrollView {
-                ZStack(alignment: .top) {
-                    VStack(spacing: 0) {
-                        ForEach(categories.indices, id: \.self) { index in
-                            let category = categories[index]
-                            HStack {
-                                Text(category.rawValue)
-                                Spacer()
-                                Text(current[category].formatted())
-                                    .monospacedDigit()
+                VStack(spacing: bandSpacing) {
+                    ForEach(categories, id: \.self) { category in
+                        let share = total > 0 ? current[category] / total : 1 / Double(categories.count)
+                        let percentage = total > 0 ? Int((share * 100).rounded()) : 0
+                        HStack(spacing: 8) {
+                            Text(category.rawValue)
+                            Text(percentage.formatted())
+                                .monospacedDigit()
+                                .opacity(0.25)
+                                .blendMode(.plusDarker)
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.black)
+                        .padding(.horizontal, 20)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: labelHeight + share * available)
+                        .background(category.color.opacity(0.9), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .contentShape(Rectangle())
+                        .highPriorityGesture(
+                            DragGesture(coordinateSpace: .global)
+                                .updating($drag) { value, state, _ in
+                                    state = CategoryDrag(category: category, change: change(for: value, in: available))
+                                }
+                                .onEnded { value in
+                                    adjust(category, by: change(for: value, in: available))
+                                }
+                        )
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(category.rawValue)
+                        .accessibilityValue("\(percentage) out of 100")
+                        .accessibilityAdjustableAction { direction in
+                            switch direction {
+                            case .increment: adjust(category, by: 1)
+                            case .decrement: adjust(category, by: -1)
+                            @unknown default: break
                             }
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.black)
-                            .padding(.horizontal, 20)
-                            .frame(height: heights[index])
-                            .background(category.color)
-                            .accessibilityElement(children: .combine)
                         }
                     }
-
-                    ForEach(0..<(categories.count - 1), id: \.self) { index in
-                        let boundary = heights.prefix(index + 1).reduce(0, +)
-                        let hitHeight = min(44, heights[index], heights[index + 1])
-                        Capsule()
-                            .fill(.black.opacity(0.5))
-                            .frame(width: 32, height: 4)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: hitHeight)
-                            .contentShape(Rectangle())
-                            .gesture(
-                                DragGesture(minimumDistance: 0, coordinateSpace: .named("weightEditor"))
-                                    .updating($drag) { value, state, _ in
-                                        state = DividerDrag(index: index, distance: value.translation.height)
-                                    }
-                                    .onEnded { value in
-                                        commit(at: index, distance: value.translation.height, available: available)
-                                    }
-                            )
-                            .accessibilityElement()
-                            .accessibilityLabel("Divider between \(categories[index].rawValue) and \(categories[index + 1].rawValue)")
-                            .accessibilityValue(current[categories[index]].formatted())
-                            .accessibilityAdjustableAction { direction in
-                                let step = available / editingWeights.total
-                                switch direction {
-                                case .increment: commit(at: index, distance: step, available: available)
-                                case .decrement: commit(at: index, distance: -step, available: available)
-                                @unknown default: break
-                                }
-                            }
-                            .offset(y: boundary - hitHeight / 2)
-                    }
                 }
-                .coordinateSpace(name: "weightEditor")
-                .clipShape(RoundedRectangle(cornerRadius: 24))
+                .clipShape(RoundedRectangle(cornerRadius: 24 - bandInset, style: .continuous))
+                .padding(bandInset)
+                .glassEffect(.clear.interactive(), in: shape)
+                .background(.white, in: shape)
+                .animation(reduceMotion ? nil : .interactiveSpring(response: 0.16, dampingFraction: 1), value: current.values)
             }
             .scrollBounceBehavior(.basedOnSize)
         }
@@ -127,41 +142,13 @@ private struct WeightSettingsView: View {
         .navigationTitle("Weights")
     }
 
-    private var editingWeights: MatchWeights {
-        weights.total == 0 ? MatchWeights() : weights
+    private func change(for drag: DragGesture.Value, in height: CGFloat) -> Double {
+        drag.translation.height / height * MatchWeights.range.upperBound
     }
 
-    private func adjusted(at index: Int, distance: CGFloat, available: CGFloat) -> MatchWeights {
-        var result = editingWeights
-        let upper = categories[index]
-        let lower = categories[index + 1]
-        let maximum = MatchWeights.range.upperBound
-        let delta = (distance * result.total / available).rounded()
-        let transfer = min(max(delta, -result[upper], result[lower] - maximum),
-                           result[lower], maximum - result[upper])
-        guard transfer != 0 else { return weights }
-        result[upper] += transfer
-        result[lower] -= transfer
-        return result
-    }
-
-    private func commit(at index: Int, distance: CGFloat, available: CGFloat) {
-        weights = adjusted(at: index, distance: distance, available: available)
+    private func adjust(_ category: MatchWeight, by change: Double) {
+        weights[category] += change.rounded()
         weights.save()
-    }
-}
-
-private extension MatchWeight {
-    var color: Color {
-        switch self {
-        case .requests: Color(red: 1, green: 0.46, blue: 0.57)
-        case .personality: Color(red: 1, green: 0.65, blue: 0.36)
-        case .year: Color(red: 1, green: 0.84, blue: 0.32)
-        case .interests: Color(red: 0.65, green: 0.91, blue: 0.40)
-        case .activities: Color(red: 0.27, green: 0.85, blue: 0.74)
-        case .major: Color(red: 0.40, green: 0.74, blue: 1)
-        case .hometown: Color(red: 0.76, green: 0.60, blue: 1)
-        }
     }
 }
 
@@ -171,12 +158,11 @@ private struct RosterSettingsView: View {
 
     var body: some View {
         let roster = people.filter { $0.role.lowercased() == selection.rawValue }
+
         List {
             Picker("Role", selection: $selection) {
                 Text("Bigs").tag(PersonType.big)
-                    .padding(.vertical, 2)
                 Text("Littles").tag(PersonType.little)
-                    .padding(.vertical, 2)
             }
             .pickerStyle(.segmented)
             .listRowBackground(Color.clear)
@@ -186,13 +172,29 @@ private struct RosterSettingsView: View {
                 if roster.isEmpty {
                     Text(selection == .big ? "No Bigs yet" : "No Littles yet")
                         .foregroundStyle(.secondary)
-                } else {
-                    ForEach(roster) { person in
-                        PersonListItem(person: person, description: person.year)
-                    }
+                }
+                ForEach(roster) { person in
+                    PersonListItem(person: person, description: person.year)
                 }
             }
+
         }
+        .listSectionSpacing(.compact)
+        .contentMargins(.top, 0)
         .navigationTitle("Bigs and Littles")
+        
     }
 }
+
+#Preview("Weight Settings") {
+    NavigationStack {
+        WeightSettingsView()
+    }
+}
+
+#Preview("Bigs and Littles") {
+    NavigationStack {
+        RosterSettingsView()
+    }
+}
+

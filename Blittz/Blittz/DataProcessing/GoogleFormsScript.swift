@@ -2,14 +2,17 @@ import Foundation
 
 @MainActor
 enum GoogleFormsScript {
+    static let requiredScopes = [
+        "https://www.googleapis.com/auth/forms",
+        "https://www.googleapis.com/auth/spreadsheets"
+    ]
+
     static func run<Result: Decodable>(_ function: String, parameters: [Any]) async throws -> Result {
         guard let deployment = Bundle.main.object(forInfoDictionaryKey: "RoundRequestDeploymentID") as? String,
               !deployment.isEmpty, deployment.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" }) else {
             throw FormError("Form access needs an Apps Script deployment ID in Blittz’s configuration.")
         }
-        let token = try await GoogleSession.accessToken(for: [
-            "https://www.googleapis.com/auth/forms", "https://www.googleapis.com/auth/spreadsheets"
-        ])
+        let token = try await GoogleSession.accessToken(for: requiredScopes)
         let url = URL(string: "https://script.googleapis.com/v1/scripts/\(deployment):run")!
         var request = URLRequest(url: url, timeoutInterval: 390)
         request.httpMethod = "POST"

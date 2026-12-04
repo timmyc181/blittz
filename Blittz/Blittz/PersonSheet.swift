@@ -1,9 +1,12 @@
 import SwiftUI
+import SwiftData
 import SmoothGradient
 
 struct PersonSheet: View {
     @Environment(\.dismiss) private var dismiss
 
+    @Query(sort: \Round.roundNumber, order: .reverse) private var rounds: [Round]
+    @Query private var people: [Person]
     let person: Person
 
     @State private var imageColor: Color = .clear
@@ -39,8 +42,26 @@ struct PersonSheet: View {
         }
     }
 
+    private struct RequestsInRound: Identifiable {
+        let round: Round
+        let choices: [(label: String, rank: Int)]
+        var id: PersistentIdentifier { round.persistentModelID }
+    }
+
+    private var requestHistory: [RequestsInRound] {
+        rounds.compactMap { round in
+            guard let ballots = try? round.loadRequestBallots(),
+                  let choices = ballots.rankedChoices(for: person.requestLabel) else { return nil }
+            return RequestsInRound(round: round, choices: choices)
+        }
+    }
+
     private var sheetContent: some View {
-        List {
+        let pairings = rounds.flatMap { $0.matches.filter { $0.big == person || $0.little == person } }
+        let requests = requestHistory
+        let roster = Dictionary(grouping: people, by: \.requestLabel)
+
+        return List {
             Section {
                 PersonSheetHeader(person: person)
                     .listRowBackground(Color.clear)
@@ -48,32 +69,33 @@ struct PersonSheet: View {
             }
 
             Section("Pairings") {
-                PersonListItem(
-                    person: Person(name: "Chloe Shaw", year: "Freshman", imageName: "SampleProfile2"),
-                    description: "Round 1"
-                )
-
-                PersonListItem(
-                    person: Person(name: "Chloe Shaw", year: "Freshman", imageName: "SampleProfile3"),
-                    description: "Round 2"
-                )
+                if pairings.isEmpty {
+                    Text("No pairings yet").foregroundStyle(.secondary)
+                }
+                ForEach(pairings) { match in
+                    PersonListItem(person: match.big == person ? match.little : match.big,
+                                   description: "Round \(match.round.roundNumber)")
+                }
             }
 
-            Section("Requests") {
-                PrefListItem(
-                    person: Person(name: "Chloe Shaw", year: "Freshman", imageName: "SampleProfile2"),
-                    rank: 1
-                )
-
-                PrefListItem(
-                    person: Person(name: "Ava Fields", year: "Junior", imageName: "SampleProfile4"),
-                    rank: 2
-                )
-
-                PrefListItem(
-                    person: Person(name: "Lily Bloom", year: "Sophomore", imageName: "SampleProfile6"),
-                    rank: 3
-                )
+            if requests.isEmpty {
+                Section("Requests") {
+                    Text("No saved requests yet").foregroundStyle(.secondary)
+                }
+            }
+            ForEach(requests) { entry in
+                Section("Requests · Round \(entry.round.roundNumber)") {
+                    if entry.choices.isEmpty {
+                        Text("No preferences listed").foregroundStyle(.secondary)
+                    }
+                    ForEach(entry.choices, id: \.label) { choice in
+                        if let candidates = roster[choice.label], candidates.count == 1, let target = candidates.first {
+                            PrefListItem(person: target, rank: choice.rank)
+                        } else {
+                            LabeledContent(choice.label, value: choice.rank.formatted())
+                        }
+                    }
+                }
             }
         }
         .contentMargins(.top, 0)
@@ -85,17 +107,15 @@ private struct PersonSheetHeader: View {
 
     var body: some View {
         VStack {
-            PersonImage(person: person)
-                .frame(width: 200, height: 200)
-                .clipShape(Circle())
+            PersonImage(person: person, portraitDiameter: 176)
                 .accessibilityHidden(true)
 
             Text(person.name)
-                .titleText()
+                .font(.title.bold())
                 .padding(.top, 24)
 
             Text([person.year, person.role].filter { !$0.isEmpty }.joined(separator: " "))
-                .font(.title3)
+                .font(.subheadline)
                 .fontWeight(.medium)
                 .foregroundStyle(.secondary)
         }
@@ -123,16 +143,9 @@ extension Comparable {
 }
 
 #Preview {
-    @Previewable @State var isPresented = true
-    
-    Text("Hi")
-        .onTapGesture {
-            isPresented = true
+    PreviewView(matched: true) { round in
+        if let person = round.matches.first?.big {
+            PersonSheet(person: person)
         }
-        .sheet(isPresented: $isPresented) {
-            PersonSheet(
-                person: Person(name: "Piper Kennedy", year: "Sophomore", imageName: "SampleProfile6")
-            )
     }
-
 }

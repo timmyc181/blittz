@@ -82,27 +82,60 @@ struct RequestRanks {
     }
 }
 
+struct MatchScoreBreakdown: Codable {
+    let year: Double
+    let personality: Double
+    let interests: Double
+    let activities: Double
+    let major: Double
+    let hometown: Double
+    let requests: Double
+
+    var total: Double {
+        let points = year + personality + interests + activities + major + hometown + requests
+        return (points * 100).rounded(.toNearestOrEven) / 100
+    }
+
+    subscript(category: MatchWeight) -> Double {
+        switch category {
+        case .requests: requests
+        case .personality: personality
+        case .year: year
+        case .interests: interests
+        case .activities: activities
+        case .major: major
+        case .hometown: hometown
+        }
+    }
+}
+
 enum PairScoring {
-    /// A nil score excludes the pair from assignment.
     static func score(big: MatchingProfile, little: MatchingProfile,
                       requests: RequestRanks, weights: MatchWeights) -> Double? {
+        breakdown(big: big, little: little, requests: requests, weights: weights)?.total
+    }
+
+    /// A nil breakdown excludes the pair from assignment.
+    static func breakdown(big: MatchingProfile, little: MatchingProfile,
+                          requests: RequestRanks, weights: MatchWeights) -> MatchScoreBreakdown? {
         guard let bigYear = big.year, let littleYear = little.year else { return nil }
-        var points: Double
+        let year: Double
         switch bigYear - littleYear {
-        case 0: points = weights[.year] * 0.3
-        case 1: points = weights[.year]
-        case 2: points = weights[.year] * 0.6
+        case 0: year = weights[.year] * 0.3
+        case 1: year = weights[.year]
+        case 2: year = weights[.year] * 0.6
         default: return nil
         }
         let personality = overlap(big.desired, little.personality, weight: weights[.personality] / 2)
             + overlap(little.desired, big.personality, weight: weights[.personality] / 2)
-        points += personality
-        points += overlap(big.interests, little.interests, weight: weights[.interests])
-        points += overlap(big.activities, little.activities, weight: weights[.activities])
-        if !big.major.isEmpty && big.major == little.major { points += weights[.major] }
-        if !big.hometown.isEmpty && big.hometown == little.hometown { points += weights[.hometown] }
-        points += requests.fraction * weights[.requests]
-        return (points * 100).rounded(.toNearestOrEven) / 100
+        return MatchScoreBreakdown(
+            year: year, personality: personality,
+            interests: overlap(big.interests, little.interests, weight: weights[.interests]),
+            activities: overlap(big.activities, little.activities, weight: weights[.activities]),
+            major: !big.major.isEmpty && big.major == little.major ? weights[.major] : 0,
+            hometown: !big.hometown.isEmpty && big.hometown == little.hometown ? weights[.hometown] : 0,
+            requests: requests.fraction * weights[.requests]
+        )
     }
 
     private static func overlap(_ desired: Set<String>, _ actual: Set<String>, weight: Double) -> Double {

@@ -1,170 +1,111 @@
 import SwiftUI
-import SmoothGradient
 
 struct MatchSheet: View {
     @Environment(\.dismiss) private var dismiss
-
-    let big: Person
-    let little: Person
-    let score: Double
-    let maximumScore: Double
-    let bigRank: Int
-    let littleRank: Int
+    let match: Match
 
     var body: some View {
+        let weights = match.round.matchWeights
+        let breakdown = RoundMatching.breakdown(for: match)
         NavigationStack {
-            sheetContent
-                .containerBackground(.clear, for: .navigation)
-                .toolbar {
-                    Button(role: .close) {
-                        dismiss()
-                    }
-                }
-        }
-//        .colorScheme(.dark)
-    }
-
-    private var sheetContent: some View {
-        ScrollView {
-            VStack {
-                VStack(spacing: 24) {
-                    HStack(spacing: -40) {
-                        profileImage(big)
-                            .rotationEffect(.degrees(-2))
-
-                        profileImage(little)
-                            .rotationEffect(.degrees(2))
-                            .background {
-                                Circle()
-                                    .padding(-4)
-                                    .blendMode(.destinationOut)
-                            }
-//                            .offset(y: 30)
-
-                    }
-                    
-
-                    .compositingGroup()
-                    .shadow(color: .black.opacity(0.3), radius: 20, y: 18)
-                    .padding(.top, 20)
-
-                    HStack(alignment: .top, spacing: 16) {
-                        VStack(alignment: .trailing, spacing: 4) {
-                            Text("Big")
-                                .font(.body.weight(.medium))
-                                .foregroundStyle(.tertiary)
-//                                .blendMode(.plusLighter)
-                            Text(big.name)
-                                .font(.system(.title, weight: .black).width(.condensed))
-                                .fixedSize(horizontal: false, vertical: true)
-
-                           
-                        }
+            List {
+                Section {
+                    pairHeader
+                        .frame(maxWidth: 480)
                         .frame(maxWidth: .infinity)
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                }
 
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("Little")
-                                .font(.body.weight(.medium))
-                                .foregroundStyle(.tertiary)
-//                                .blendMode(.plusLighter)
-                            
-                            Text(little.name)
-                                .font(.system(.title, weight: .black).width(.condensed))
-                                .fixedSize(horizontal: false, vertical: true)
+                Section {
+                    MatchScoreCard(score: match.score, maximum: weights.total, breakdown: breakdown)
+                        .padding(.vertical, 6)
+                }
 
-                        }
-                        .frame(maxWidth: .infinity)
-                    }
-                    .multilineTextAlignment(.center)
-                }
-                .frame(maxWidth: 440)
-                .padding(.horizontal, 28)
-                .padding(.bottom, 40)
-                
-                VStack(alignment: .leading, spacing: 32) {
-                    matchDetail(
-                        title: "Match score",
-                        progress: maximumScore > 0 ? min(score / maximumScore, 1) : 0,
-                        description: score.formatted(.number.precision(.fractionLength(0...2))) + " out of " + maximumScore.formatted()
-                    )
-                }
-                .frame(maxWidth: 424)
-                .padding(.horizontal, 36)
-                .padding(.top, 40)
-                .padding(.bottom, 36)
-                .background {
-//                    VStack(spacing: 0) {
-//                        SmoothLinearGradient(
-//                            from: Color.black.opacity(0),
-//                            to: Color.black.opacity(0),
-//                            startPoint: .top,
-//                            endPoint: .bottom
-//                        )
-//                        .frame(height: 100)
-//                        Color.black.opacity(0.2).ignoresSafeArea()
-//
-//                    }
-//                    .padding(.bottom, -600)
-//                    .padding(.top, -100)
-                }
+                MatchCategoriesSection(weights: weights, breakdown: breakdown,
+                                       isEstimated: match.scoreBreakdown == nil && breakdown != nil)
+            }
+            .listStyle(.insetGrouped)
+            .contentMargins(.top, 0)
+            .toolbar {
+                Button(role: .close) { dismiss() }
             }
         }
-        .frame(maxWidth: .infinity)
-//        .colorScheme(.dark)
     }
 
-    private func matchDetail(
-        title: String,
-        progress: Double,
-        description: String
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(title)
-                .font(.headline)
+    private var pairHeader: some View {
+        VStack(spacing: 24) {
+            MatchPortraitPair(big: match.big, little: match.little)
+                .padding(.top, 20)
 
-            GeometryReader { geometry in
-                Capsule()
-                    .fill(.primary.opacity(0.05))
-//                    .blendMode(.plusLighter)
-                    .overlay(alignment: .leading) {
-                        Capsule()
-                            .fill(progress >= 0.7 ? Color.green : progress >= 0.4 ? Color.orange : Color.red)
-                            .frame(width: geometry.size.width * progress)
-//                            .blendMode(.plusLighter)
-                    }
+            HStack(alignment: .top, spacing: 16) {
+                MatchPersonLabel(person: match.big, role: .big)
+                    .frame(maxWidth: .infinity)
+                MatchPersonLabel(person: match.little, role: .little)
+                    .frame(maxWidth: .infinity)
             }
-            .frame(height: 8)
-//            .blendMode(.plusDarker)
-
-            Text(description)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-//                .blendMode(.plusLighter)
+            .font(.title)
+            .multilineTextAlignment(.center)
         }
     }
 
-    private func profileImage(_ person: Person) -> some View {
+}
+
+private struct MatchPortraitPair: View {
+    let big: Person
+    let little: Person
+
+    var body: some View {
+        GeometryReader { bounds in
+            let diameter = bounds.size.height
+            let radius = diameter * 0.08
+            let margin = ceil(radius * 4)
+            Canvas { context, size in
+                guard let bigPhoto = context.resolveSymbol(id: PersonType.big),
+                      let littlePhoto = context.resolveSymbol(id: PersonType.little) else { return }
+                let left = CGRect(x: margin, y: margin, width: diameter, height: diameter)
+                let right = left.offsetBy(dx: size.width - 2 * margin - diameter, dy: 0)
+                let bigFrame = context.environment.layoutDirection == .leftToRight ? left : right
+                let littleFrame = context.environment.layoutDirection == .leftToRight ? right : left
+
+                var glow = context
+                glow.opacity = 0.45
+                glow.addFilter(.blur(radius: radius))
+                glow.translateBy(x: 0, y: radius)
+                glow.draw(bigPhoto, in: bigFrame)
+                glow.draw(littlePhoto, in: littleFrame)
+
+                // Isolate the cutout so it only clears the rear photo.
+                context.drawLayer { photos in
+                    photos.draw(bigPhoto, in: bigFrame)
+                    photos.blendMode = .destinationOut
+                    photos.fill(Path(ellipseIn: littleFrame.insetBy(dx: -4, dy: -4)), with: .color(.black))
+                    photos.blendMode = .normal
+                    photos.draw(littlePhoto, in: littleFrame)
+                }
+            } symbols: {
+                portrait(big, diameter: diameter).tag(PersonType.big)
+                portrait(little, diameter: diameter).tag(PersonType.little)
+            }
+            .padding(-margin)
+        }
+        .aspectRatio(1.75, contentMode: .fit)
+        .frame(maxWidth: 280, maxHeight: 160)
+        .accessibilityHidden(true)
+    }
+
+    private func portrait(_ person: Person, diameter: CGFloat) -> some View {
         PersonImage(person: person)
-            .frame(maxWidth: 160, maxHeight: 160)
-            .aspectRatio(1, contentMode: .fit)
+            .frame(width: diameter, height: diameter)
             .clipShape(Circle())
     }
 }
 
 #Preview {
-    MatchSheet(
-        big: Person(name: "Piper Kennedy", year: "Sophomore", imageName: "SampleProfile1"),
-        little: Person(name: "Chloe Shaw", year: "Freshman", imageName: "SampleProfile2"),
-        score: 100,
-        maximumScore: 100,
-        bigRank: 1,
-        littleRank: 1
-    )
-//    .background {
-//        MusicBackgroundView(imageName: "SampleProfile1", secondImageName: "SampleProfile2")
-//            .overlay(Color.black.opacity(0.35))
-//            .ignoresSafeArea()
-//    }
+    PreviewView(matched: true) { round in
+        if let match = round.matches.first {
+            MatchSheet(match: match)
+        }
+    }
 }
-

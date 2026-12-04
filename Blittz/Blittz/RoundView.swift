@@ -15,21 +15,13 @@ struct RoundView: View {
     private var readyToMatch: Bool { (try? SubmittedRound(round, roster: people)) != nil }
 
     var body: some View {
-        let requestsComplete = readyToMatch
         GeometryReader { geometry in
             ScrollView {
                 VStack(spacing: 20) {
-                    RoundSummaryCard(form: form, round: round, refreshResponses: refreshResponses)
-
-                    VStack(spacing: 10) {
-                        ForEach(round.matches) { match in
-                            MatchView(match: match)
-                        }
-                    }
-
                     if round.matches.isEmpty {
+                        RoundSummaryCard(form: form, round: round, refreshResponses: refreshResponses)
                         Spacer()
-                        if requestsComplete {
+                        if readyToMatch {
                             Button(action: makeMatches) {
                                 Label("Make Matches", systemImage: "person.2.fill")
                                     .symbolRenderingMode(.hierarchical)
@@ -44,6 +36,12 @@ struct RoundView: View {
                                 .foregroundStyle(.secondary)
                         }
                         Spacer()
+                    } else {
+                        VStack(spacing: 10) {
+                            ForEach(round.matches) { match in
+                                MatchView(match: match)
+                            }
+                        }
                     }
                 }
                 .padding(20)
@@ -54,7 +52,7 @@ struct RoundView: View {
             .task(id: scenePhase == .active ? round.requestFormID : nil) {
                 if scenePhase == .active { await refreshResponses() }
             }
-            .scrollEdgeEffectStyle(.soft, for: .top)
+            .scrollEdgeEffectStyle(.soft, for: .vertical)
         }
         .alert("Make Matches", isPresented: $isShowingMatchMessage) {
             Button("OK", role: .cancel) {}

@@ -10,17 +10,12 @@ import GoogleSignIn
     var body: some Scene {
         WindowGroup {
             Group {
-                switch session.state {
-                case .restoring:
+                if session.state == .restoring {
                     ProgressView("Checking Google sign-in…")
-                case .signedOut:
-                    WelcomeView(session: session)
-                case .signedIn:
-                    if hasCompletedOnboarding {
-                        ContentView(accountEmail: session.accountEmail)
-                    } else {
-                        OnboardingView { hasCompletedOnboarding = true }
-                    }
+                } else if session.state == .signedIn && hasCompletedOnboarding {
+                    ContentView(accountEmail: session.accountEmail)
+                } else {
+                    OnboardingView(session: session) { hasCompletedOnboarding = true }
                 }
             }
             .task { await session.restore() }

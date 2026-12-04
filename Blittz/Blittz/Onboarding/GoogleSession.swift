@@ -39,7 +39,11 @@ final class GoogleSession {
         }
         await authenticate {
             let presenter = try Self.presentingWindow()
-            return try await GIDSignIn.sharedInstance.signIn(withPresenting: presenter).user
+            return try await GIDSignIn.sharedInstance.signIn(
+                withPresenting: presenter,
+                hint: nil,
+                additionalScopes: GoogleFormsScript.requiredScopes
+            ).user
         }
     }
 
@@ -104,7 +108,7 @@ final class GoogleSession {
         case noWindow, verification, wrongAccount, missingPermissions
         var errorDescription: String? {
             switch self {
-            case .missingPermissions: "Allow Google Forms and Sheets access to create a round request form."
+            case .missingPermissions: "Allow Google Forms and Sheets access to manage forms and their responses."
             case .noWindow: "Open Blittz and try signing in again."
             case .verification: "Google couldn’t verify your account. Please sign in again."
             case .wrongAccount: "Choose a Google account with a verified @wm.edu email address."

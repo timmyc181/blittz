@@ -19,7 +19,6 @@ struct RoundSummaryCard: View {
                 let received = progress.completed.count
                 RoundRequestProgressView(
                     count: "\(received)/\(total)",
-                    fraction: total > 0 ? CGFloat(received) / CGFloat(total) : 0,
                     accessibilityCount: "\(received) of \(total) responses",
                     url: url,
                     showResponses: { showingResponses = true }
@@ -29,6 +28,7 @@ struct RoundSummaryCard: View {
                     if form.isCreating {
                         HStack {
                             ProgressView()
+                                .controlSize(.small)
                             Text("Creating form…")
                         }
                     } else {
@@ -89,7 +89,6 @@ private struct NewRoundRequestView<ShareLabel: View, Status: View>: View {
 
 private struct RoundRequestProgressView: View {
     let count: String
-    let fraction: CGFloat
     let accessibilityCount: String
     let url: URL
     let showResponses: () -> Void
@@ -98,33 +97,44 @@ private struct RoundRequestProgressView: View {
         HStack(spacing: 12) {
             Button(action: showResponses) {
                 HStack(spacing: 12) {
-                    ZStack {
-                        Circle().strokeBorder(Color.accentColor.opacity(0.18), lineWidth: 6)
-                        Circle()
-                            .inset(by: 3)
-                            .trim(from: 0, to: fraction)
-                            .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 6, lineCap: .round))
-                            .rotationEffect(.degrees(-90))
-                    }
-                    .frame(width: 36, height: 36)
-                    HStack(alignment: .firstTextBaseline, spacing: 5) {
-                        Text(count)
-                            .font(.system(.largeTitle, design: .rounded, weight: .bold))
+                    Image(systemName: "list.clipboard")
+                        .resizable()
+                        .scaledToFit()
+                        .symbolRenderingMode(.monochrome)
+                        .fontWeight(.semibold)
+                        .frame(width: 24, height: 24)
+                        .foregroundStyle(Color(uiColor: .secondaryLabel))
+                        .frame(width: 44, height: 44)
+                        .background(Color(uiColor: .quaternarySystemFill), in: RoundedRectangle(cornerRadius: 10))
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Match request form")
+                            .font(.headline)
+                        Text("\(count) responses")
+                            .font(.subheadline)
                             .monospacedDigit()
-                        Text("responses").font(.subheadline).foregroundStyle(.secondary)
+                            .foregroundStyle(.secondary)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(accessibilityCount)
+            .accessibilityLabel("Match request form")
+            .accessibilityValue(accessibilityCount)
+            .accessibilityHint("Shows form responses")
+
             ShareLink(item: url) {
-                
-                Label("Share match request form", systemImage: "square.and.arrow.up").labelStyle(.iconOnly)
-                    .frame(width: 36, height: 36)
-                    .background(Circle().fill(Color.accent.opacity(0.1)))
+                Label("Share match request form", systemImage: "square.and.arrow.up")
+                    .labelStyle(.iconOnly)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(Color(uiColor: .secondaryLabel))
+                    .frame(width: 32, height: 32)
+                    .background(Color(uiColor: .quaternarySystemFill), in: Circle())
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
         }
     }
 }

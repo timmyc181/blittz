@@ -9,6 +9,15 @@ enum RoundMatching {
                         personality: person.personalityTraits, desired: person.desiredTraits)
     }
 
+    // Older matches saved only a total. Show a reconstruction only if it reproduces that score.
+    static func breakdown(for match: Match) -> MatchScoreBreakdown? {
+        if let saved = match.scoreBreakdown { return saved }
+        let ranks = RequestRanks(big: match.bigRank, little: match.littleRank)
+        let result = PairScoring.breakdown(big: profile(match.big), little: profile(match.little),
+                                           requests: ranks, weights: match.round.matchWeights)
+        return result?.total == match.score ? result : nil
+    }
+
     // Include all other saved rounds so filling an earlier empty round cannot create a repeat.
     private static func partners(outside round: Round, in context: ModelContext) throws
         -> [PersistentIdentifier: Set<PersistentIdentifier>] {
@@ -61,8 +70,10 @@ enum RoundMatching {
             for pair in pairs {
                 // The assignment only returns eligible pairs.
                 let ranks = submitted.ranks(big: bigs[pair.big], little: littles[pair.little])
+                let breakdown = PairScoring.breakdown(big: bigProfiles[pair.big], little: littleProfiles[pair.little],
+                                                      requests: ranks, weights: weights)!
                 let match = Match(big: bigs[pair.big], little: littles[pair.little],
-                                  score: scores[pair.big][pair.little]!, bigRank: ranks.big, littleRank: ranks.little, round: round)
+                                  breakdown: breakdown, bigRank: ranks.big, littleRank: ranks.little, round: round)
                 context.insert(match)
                 inserted.append(match)
             }
@@ -87,9 +98,9 @@ enum RoundMatching {
         let history = try partners(outside: first.round, in: context)
         let weights = first.round.matchWeights
         let swappingBigs = slot == \Match.big
-        func newScore(big: Person, little: Person) throws -> Double {
+        func newScore(big: Person, little: Person) throws -> MatchScoreBreakdown {
             guard history[big.persistentModelID]?.contains(little.persistentModelID) != true,
-                  let score = PairScoring.score(big: profile(big), little: profile(little), requests: submitted.ranks(big: big, little: little), weights: weights) else {
+                  let score = PairScoring.breakdown(big: profile(big), little: profile(little), requests: submitted.ranks(big: big, little: little), weights: weights) else {
                 throw SwapError.ineligible
             }
             return score
@@ -100,6 +111,7 @@ enum RoundMatching {
         let secondScore = try newScore(big: swappingBigs ? first.big : second.big,
                                        little: swappingBigs ? second.little : first.little)
         let original = (first[keyPath: slot], second[keyPath: slot], first.score, second.score)
+        let originalBreakdowns = (first.scoreBreakdown, second.scoreBreakdown)
         first[keyPath: slot] = original.1
         second[keyPath: slot] = original.0
         let originalRanks = (first.bigRank, first.littleRank, second.bigRank, second.littleRank)
@@ -107,11 +119,12 @@ enum RoundMatching {
         let secondRanks = submitted.ranks(big: second.big, little: second.little)
         (first.bigRank, first.littleRank) = (firstRanks.big, firstRanks.little)
         (second.bigRank, second.littleRank) = (secondRanks.big, secondRanks.little)
-        first.score = firstScore
-        second.score = secondScore
+        (first.scoreBreakdown, second.scoreBreakdown) = (firstScore, secondScore)
+        (first.score, second.score) = (firstScore.total, secondScore.total)
         do {
             try context.save()
         } catch {
+            (first.scoreBreakdown, second.scoreBreakdown) = originalBreakdowns
             (first.bigRank, first.littleRank, second.bigRank, second.littleRank) = originalRanks
             (first[keyPath: slot], second[keyPath: slot], first.score, second.score) = original
             throw error

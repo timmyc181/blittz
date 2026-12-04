@@ -1,55 +1,17 @@
 import SwiftUI
 
 struct WelcomeView: View {
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.scenePhase) private var scenePhase
-    @State private var orbitStart = Date()
     let session: GoogleSession
-    @State private var profileColors: [String: Color] = [:]
+    let onContinue: () -> Void
 
     var body: some View {
         VStack(spacing: 24) {
             Spacer()
 
-            GeometryReader { geometry in
-                let size = min(geometry.size.width, geometry.size.height)
-                let center = CGPoint(x: geometry.size.width / 2, y: geometry.size.height / 2)
-                let ringRadius = size * 0.37
+            WelcomeArtwork()
+                .frame(maxWidth: 400)
 
-                ZStack {
-                    TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion || scenePhase != .active)) { timeline in
-                        let elapsed = timeline.date.timeIntervalSince(orbitStart)
-                        let orbitAngle = reduceMotion ? 0 : elapsed * 2 * .pi / 40
-
-                        ZStack {
-                            ForEach(Array(surroundingProfiles.enumerated()), id: \.offset) { index, profile in
-                                let angle = Double(index) * 2 * .pi / Double(surroundingProfiles.count) - .pi / 2 + orbitAngle
-        
-                                profileImage(profile.image, diameter: size * profile.scale, glow: false)
-                                    .rotationEffect(.degrees(profile.rotation))
-                                    .position(
-                                        x: center.x + ringRadius * cos(angle),
-                                        y: center.y + ringRadius * sin(angle)
-                                    )
-    //                                .blur(radius: 4)
-                            }
-                        }
-                        .frame(width: geometry.size.width, height: geometry.size.height)
-                    }
-
-                    profileImage("SampleProfile1", diameter: size * 0.42)
-                        .rotationEffect(.degrees(-6))
-                        .position(x: center.x - size * 0.14, y: center.y - size * 0.07)
-
-                    profileImage("SampleProfile2", diameter: size * 0.42)
-                        .rotationEffect(.degrees(6))
-                        .position(x: center.x + size * 0.14, y: center.y + size * 0.07)
-                }
-            }
-            .aspectRatio(0.95, contentMode: .fit)
             Spacer()
-
 
             Text("Welcome to Blittz")
                 .font(.largeTitle)
@@ -57,10 +19,16 @@ struct WelcomeView: View {
                 .multilineTextAlignment(.center)
                 .accessibilityAddTraits(.isHeader)
 
-            Text("Sign in with your @wm.edu Google account.")
-                .font(.title3)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
+            Group {
+                if let email = session.accountEmail {
+                    Text("Signed in as \(email).")
+                } else {
+                    Text("Sign in with your @wm.edu Google account.")
+                }
+            }
+            .font(.title3)
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
 
             Spacer()
 
@@ -70,12 +38,16 @@ struct WelcomeView: View {
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
             }
-            Button {
-                Task { await session.signIn() }
-            } label: {
-                Text(session.working ? "Signing in…" : "Sign in with Google")
-                    .fontWeight(.bold)
+            Group {
+                if session.state == .signedIn {
+                    Button("Continue", action: onContinue)
+                } else {
+                    Button(session.working ? "Signing in…" : "Sign in with Google") {
+                        Task { await session.signIn() }
+                    }
+                }
             }
+            .fontWeight(.bold)
             .controlSize(.large)
             .buttonSizing(.flexible)
             .buttonStyle(.glassProminent)
@@ -84,63 +56,71 @@ struct WelcomeView: View {
         .padding(28)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background {
-            ZStack(alignment: .top) {
-                Color.background
-
-                Ellipse()
-                    .fill(Color(red: 1, green: 0.72, blue: 0.22).opacity(colorScheme == .dark ? 0.15 : 0.35))
-                    .frame(height: 220)
-                    .blur(radius: 70)
-                    .offset(y: -130)
-            }
-            .ignoresSafeArea()
-            .allowsHitTesting(false)
+            Color.background
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
         }
     }
-    private let surroundingProfiles: [(image: String, scale: CGFloat, rotation: Double)] = [
-        ("SampleProfile3", 0.16, 8),
-        ("SampleProfile4", 0.13, -10),
-        ("SampleProfile5", 0.18, 12),
-        ("SampleProfile6", 0.12, 6),
-        ("SampleProfile3", 0.17, -7),
-        ("SampleProfile4", 0.15, -12),
-        ("SampleProfile5", 0.09, 5)
-    ]
+}
 
-    private func profileImage(_ imageName: String, diameter: CGFloat, glow: Bool = true) -> some View {
-        Image(imageName)
+private struct WelcomeArtwork: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        GeometryReader { bounds in
+            let width = min(bounds.size.width, bounds.size.height * 1.32)
+
+            ZStack {
+                outerPortrait(.sampleProfile3, size: width * 0.28, drift: CGSize(width: 3, height: -4), duration: 2.8)
+                    .offset(x: -width * 0.32, y: -width * 0.20)
+                outerPortrait(.sampleProfile4, size: width * 0.14, drift: CGSize(width: -2, height: 3), duration: 3.4)
+                    .offset(x: width * 0.31, y: -width * 0.18)
+                outerPortrait(.sampleProfile5, size: width * 0.21, drift: CGSize(width: -3, height: -3), duration: 3.1)
+                    .offset(x: -width * 0.30, y: width * 0.22)
+                outerPortrait(.sampleProfile6, size: width * 0.18, drift: CGSize(width: 2, height: 4), duration: 3.7)
+                    .offset(x: width * 0.31, y: width * 0.23)
+
+                portrait(.sampleProfile1, size: width * 0.54)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .aspectRatio(1.32, contentMode: .fit)
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private func outerPortrait(_ image: ImageResource, size: CGFloat, drift: CGSize, duration: TimeInterval) -> some View {
+        let photo = portrait(image, size: size)
+        if reduceMotion {
+            photo
+        } else {
+            photo.phaseAnimator([false, true]) { content, forward in
+                content
+                    .rotationEffect(.degrees(forward ? 2 : -2))
+                    .offset(x: forward ? drift.width : -drift.width,
+                            y: forward ? drift.height : -drift.height)
+            } animation: { _ in
+                .easeInOut(duration: duration)
+            }
+        }
+    }
+
+    private func portrait(_ image: ImageResource, size: CGFloat) -> some View {
+        let photo = Image(image)
             .resizable()
             .scaledToFill()
-            .frame(width: diameter, height: diameter)
+            .frame(width: size, height: size)
             .clipShape(Circle())
-            .background {
-                if glow {
-                    ZStack {
-                        Circle()
-                            .fill(profileColors[imageName] ?? .clear)
-                            .blur(radius: 20)
-                            .opacity(colorScheme == .dark ? 0.3 : 0.65)
-                            .offset(y: 8)
 
-                        Circle()
-                            .fill(profileColors[imageName] ?? .clear)
-                            .blur(radius: 40)
-                            .opacity(colorScheme == .dark ? 0.18 : 0.4)
-                            .offset(y: 12)
-                    }
-                    .saturation(1.5)
-                }
-
-            }
-            .task(id: imageName) {
-                guard profileColors[imageName] == nil,
-                      let dominant = await PaletteExtractor.shared.dominant(from: imageName),
-                      !Task.isCancelled else { return }
-                profileColors[imageName] = dominant.color
-            }
+        return photo.background {
+            photo
+                .blur(radius: size * 0.095)
+                .opacity(0.55)
+                .offset(y: size * 0.065)
+        }
     }
 }
 
 #Preview {
-    WelcomeView(session: GoogleSession())
+    WelcomeView(session: GoogleSession(), onContinue: {})
 }

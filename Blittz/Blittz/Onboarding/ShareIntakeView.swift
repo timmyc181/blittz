@@ -12,69 +12,86 @@ struct ShareIntakeView: View {
     let onImportComplete: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            Image(systemName: "list.clipboard")
-                .font(.largeTitle)
-                .foregroundStyle(Color.accentColor)
-                .accessibilityHidden(true)
-            Text("Intake form")
-                .font(.largeTitle.bold())
-                .accessibilityAddTraits(.isHeader)
-            Text("Send this form to your Bigs and Littles. When their responses are in, import them to build your roster.")
-                .foregroundStyle(.secondary)
+        List {
+            Section {
+                VStack(alignment: .leading, spacing: 6) {
+                    Image(systemName: "list.clipboard")
+                        .font(.system(size: 58, weight: .light))
+                        .foregroundStyle(.tint)
+                        .fontWeight(.medium)
+                        .symbolRenderingMode(.hierarchical)
+                        .frame(maxWidth: .infinity)
+                        .padding(.bottom, 28)
+                        .accessibilityHidden(true)
+                    Text("Intake form")
+                        .font(.title.bold())
+                        .accessibilityAddTraits(.isHeader)
+                    Text("Send this form to your Bigs and Littles.")
+                        .font(.title3)
+                        .foregroundStyle(.secondary)
+                }
+                .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 10, trailing: 0))
+                .contentMargins(.top, 0)
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+            }
 
-            
+            Section {
+                if files != nil {
+                    HStack(spacing: 16) {
+                        rosterCount("Bigs", count: counts?.bigs)
+                        Divider()
+                        rosterCount("Littles", count: counts?.littles)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.vertical, 4)
+                    .listRowBackground(Color(uiColor: .secondarySystemBackground))
+                } else if isPreparing {
+                    ProgressView("Preparing form…")
+                        .frame(maxWidth: .infinity)
+                        .listRowBackground(Color.clear)
+                } else {
+                    Button("Try again") { Task { await prepareForm() } }
+                        .fontWeight(.bold)
+                        .buttonStyle(.glass)
+                        .listRowBackground(Color.clear)
+                }
+            } footer: {
+                if let message {
+                    Text(message).font(.callout).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .background(Color(uiColor: .systemBackground))
+        .contentMargins(.horizontal, 28, for: .scrollContent)
+        .refreshable {
+            if let files { await importResponses(from: files) }
+        }
+        .safeAreaInset(edge: .bottom) {
             if let files {
-                List {
-                    Section() {
-                        HStack(spacing: 16) {
-                            rosterCount("Bigs", count: counts?.bigs)
-                            Divider()
-                            rosterCount("Littles", count: counts?.littles)
-                        }
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.vertical, 4)
+                VStack(spacing: 12) {
+                    ShareLink(item: files.url) {
+                        Label("Share intake form", systemImage: "square.and.arrow.up")
+                            .fontWeight(.bold)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.glassProminent)
+
+                    if let counts, counts.bigs + counts.littles > 0 {
+                        Button("Continue", action: onImportComplete)
+                            .fontWeight(.bold)
+                            .buttonStyle(.glass)
+                            .buttonSizing(.flexible)
+                            .disabled(isImporting)
                     }
                 }
-                .scrollContentBackground(.hidden)
-                .refreshable { await importResponses(from: files) }
-                Spacer()
-                ShareLink(item: files.url) {
-                    Label("Share intake form", systemImage: "square.and.arrow.up")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-            } else if isPreparing {
-                
-                ProgressView("Preparing form...")
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-            } else {
-                Button("Try again") { Task { await prepareForm() } }
-            }
-            if let message {
-                Text(message).font(.callout).foregroundStyle(.secondary)
-            }
-            
-            if let files {
-                Button(isImporting ? "Importing responses…" : "Import responses") {
-                    Task { await importResponses(from: files) }
-                }
-                .buttonStyle(.bordered)
-                .buttonSizing(.flexible)
-                .disabled(isImporting)
-            }
-            if let counts, counts.bigs + counts.littles > 0 {
-                Button("Continue", action: onImportComplete)    
-                    .buttonStyle(.borderedProminent)
-                    .buttonSizing(.flexible)
-                    .disabled(isImporting)
+                .padding(.horizontal, 28)
+                .padding(.bottom, 12)
             }
         }
         .controlSize(.large)
-        .padding(28)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Color(UIColor.systemGroupedBackground).ignoresSafeArea())
         .task { if files == nil { await prepareForm() } }
     }
 
@@ -124,7 +141,7 @@ struct ShareIntakeView: View {
             responseSheetLink = link
         } catch IntakeForm.ImportError.empty {
             counts = (0, 0)
-            message = "No responses yet. Import again after someone submits the form."
+            message = "No responses yet. Pull down to refresh after someone submits the form."
         } catch {
             message = error.localizedDescription
         }

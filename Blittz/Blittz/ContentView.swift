@@ -11,9 +11,6 @@ struct ContentView: View {
     @State private var scrollPosition = ScrollPosition(idType: PersistentIdentifier.self)
     @State private var pendingRoundID: PersistentIdentifier?
 
-    @State private var confirmingReset = false
-    @State private var resetError: String?
-
     var body: some View {
         NavigationStack {
             GeometryReader { geometry in
@@ -41,6 +38,7 @@ struct ContentView: View {
                 }
                 .scrollIndicators(.hidden, axes: .horizontal)
                 .scrollEdgeEffectStyle(.soft, for: .top)
+                .scrollEdgeEffectStyle(.soft, for: .bottom)
     
 
             }
@@ -67,12 +65,14 @@ struct ContentView: View {
                     .disabled(currentRoundIndex == 0 || rounds.isEmpty)
                     .animation(.smooth, value: currentRoundIndex == 0 || rounds.isEmpty)
                 }
-                ToolbarItem(placement: .topBarLeading) {
+                ToolbarItem(placement: .bottomBar) {
                     Button("Settings", systemImage: "gearshape") {
                         showingSettings = true
                     }
+                    .labelStyle(.iconOnly)
                     .tint(.primary)
                 }
+                ToolbarSpacer(.flexible, placement: .bottomBar)
                 ToolbarItem(placement: .principal) {
                     if !rounds.isEmpty {
                         Text("Round \(rounds[currentRoundIndex].roundNumber)")
@@ -80,23 +80,6 @@ struct ContentView: View {
                             .contentTransition(.numericText(value: Double(rounds[currentRoundIndex].roundNumber)))
                             .animation(.smooth, value: rounds[currentRoundIndex].roundNumber)
                             .accessibilityAddTraits(.isHeader)
-                    }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Reset rounds", systemImage: "arrow.counterclockwise") {
-                        confirmingReset = true
-                    }
-                    .confirmationDialog("Reset all rounds?", isPresented: $confirmingReset, titleVisibility: .visible) {
-                        Button("Reset rounds", role: .destructive) {
-                            do {
-                                pendingRoundID = try RoundReset.reset(in: modelContext)
-                            } catch {
-                                resetError = error.localizedDescription
-                            }
-                        }
-                        Button("Cancel", role: .cancel) {}
-                    } message: {
-                        Text("This clears all matches, round requests, and form links from Blittz and starts a fresh Round 1. Your intake roster is kept.")
                     }
                 }
                 if isLastRound {
@@ -117,14 +100,8 @@ struct ContentView: View {
             }
             .sheet(isPresented: $showingSettings) {
                 SettingsSheet(accountEmail: accountEmail)
-            }
-            .alert("Couldn’t reset rounds", isPresented: Binding(
-                get: { resetError != nil },
-                set: { if !$0 { resetError = nil } }
-            )) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(resetError ?? "")
+                    .presentationDetents([.large])
+                    .presentationDragIndicator(.hidden)
             }
             .animation(.smooth, value: isLastRound)
         }

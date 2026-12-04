@@ -1,17 +1,12 @@
 import SwiftUI
+import SwiftData
 
 struct OnboardingView: View {
-    @State private var isShowingImport = false
-    @State private var googleSheetsLink = ""
+    var onComplete: () -> Void = {}
 
     var body: some View {
         NavigationStack {
-            WelcomeView {
-                isShowingImport = true
-            }
-            .navigationDestination(isPresented: $isShowingImport) {
-                ImportIntakeView(googleSheetsLink: $googleSheetsLink)
-            }
+            ShareIntakeView(onImportComplete: onComplete)
         }
 
 //        .tint(.primary)
@@ -56,4 +51,5 @@ struct OnboardingBackground: View {
 
 #Preview {
     OnboardingView()
+        .modelContainer(for: [Person.self, Round.self, Match.self], inMemory: true)
 }

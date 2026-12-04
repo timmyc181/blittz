@@ -4,17 +4,18 @@ import SwiftData
 final class Match {
     var big: Person
     var little: Person
-    var score: Int
+    var score: Double
     var bigRank: Int
     var littleRank: Int
-    var week: Week
+    @Relationship(originalName: "week")
+    var round: Round
 
-    init(big: Person, little: Person, score: Int, bigRank: Int, littleRank: Int, week: Week) {
+    init(big: Person, little: Person, score: Double, bigRank: Int, littleRank: Int, round: Round) {
         self.big = big
         self.little = little
         self.score = score
         self.bigRank = bigRank
         self.littleRank = littleRank
-        self.week = week
+        self.round = round
     }
 }

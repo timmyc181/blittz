@@ -5,7 +5,7 @@ struct WelcomeView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @State private var orbitStart = Date()
-    let onContinue: () -> Void
+    let session: GoogleSession
     @State private var profileColors: [String: Color] = [:]
 
     var body: some View {
@@ -57,24 +57,29 @@ struct WelcomeView: View {
                 .multilineTextAlignment(.center)
                 .accessibilityAddTraits(.isHeader)
 
-            Text("Great matches start here.")
+            Text("Sign in with your @wm.edu Google account.")
                 .font(.title3)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
 
             Spacer()
 
-            Button {
-                onContinue()
-            } label: {
-                Text("Continue")
-                    .fontWeight(.bold)
-                    .padding(15)
+            if let message = session.message {
+                Text(message)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
             }
+            Button {
+                Task { await session.signIn() }
+            } label: {
+                Text(session.working ? "Signing in…" : "Sign in with Google")
+                    .fontWeight(.bold)
+            }
+            .controlSize(.large)
             .buttonSizing(.flexible)
             .buttonStyle(.glassProminent)
-//            AppButton("Continue", icon: "arrow.right", action: onContinue)
-//                .padding(.bottom, 24)
+            .disabled(session.working)
         }
         .padding(28)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -137,5 +142,5 @@ struct WelcomeView: View {
 }
 
 #Preview {
-    WelcomeView {}
+    WelcomeView(session: GoogleSession())
 }

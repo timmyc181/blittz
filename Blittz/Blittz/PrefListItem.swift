@@ -12,7 +12,7 @@ struct PrefListItem: View {
             Text(rank, format: .number)
                 .font(.headline)
                 .foregroundStyle(.tertiary)
-                .blendMode(.plusLighter)
+//                .blendMode(.plusLighter)
 
         }
     }

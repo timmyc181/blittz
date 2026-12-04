@@ -1,58 +1,76 @@
 import SwiftUI
 import SwiftData
-import OSLog
 
 struct PreviewView<Content: View>: View {
+    private let data: RoundPreviewData
     private let content: Content
 
+    init(matched: Bool = false, requestsComplete: Bool = true, formCreated: Bool = true, @ViewBuilder content: (Round) -> Content) {
+        do {
+            data = try RoundPreviewData(matched: matched, requestsComplete: requestsComplete, formCreated: formCreated)
+        } catch {
+            preconditionFailure("Could not create preview data: \(error)")
+        }
+        self.content = content(data.round)
+    }
+
     init(@ViewBuilder content: () -> Content) {
-        self.content = content()
+        self.init { _ in content() }
     }
 
     var body: some View {
-        content
-            .modelContainer(for: [Week.self, Match.self, Person.self], inMemory: true) { result in
-                do {
-                    let container = try result.get()
-                    let context = container.mainContext
-                    context.insert(Week(weekNumber: 1))
+        content.modelContainer(data.container)
+    }
+}
 
-                    let people = [
-                        Person(name: "Piper Kennedy", year: "Sophomore", imageName: "SampleProfile1"),
-                        Person(name: "Chloe Shaw", year: "Freshman", imageName: "SampleProfile2"),
-                        Person(name: "Olivia Morgan", year: "Junior", imageName: "SampleProfile3"),
-                        Person(name: "Ava Fields", year: "Junior", imageName: "SampleProfile4"),
-                        Person(name: "Amelia Reed", year: "Sophomore", imageName: "SampleProfile5"),
-                        Person(name: "Lily Bloom", year: "Sophomore", imageName: "SampleProfile6"),
-                        Person(name: "Emma Brooks", year: "Junior", imageName: "SampleProfile1"),
-                        Person(name: "Sofia Hayes", year: "Freshman", imageName: "SampleProfile2"),
-                        Person(name: "Grace Parker", year: "Sophomore", imageName: "SampleProfile3"),
-                        Person(name: "Mia Collins", year: "Freshman", imageName: "SampleProfile4"),
-                        Person(name: "Ella Bennett", year: "Junior", imageName: "SampleProfile5"),
-                        Person(name: "Zoe Mitchell", year: "Sophomore", imageName: "SampleProfile6"),
-                        Person(name: "Piper Kennedy", year: "Sophomore", imageName: "SampleProfile1"),
-                        Person(name: "Chloe Shaw", year: "Freshman", imageName: "SampleProfile2"),
-                        Person(name: "Olivia Morgan", year: "Junior", imageName: "SampleProfile3"),
-                        Person(name: "Ava Fields", year: "Junior", imageName: "SampleProfile4"),
-                        Person(name: "Amelia Reed", year: "Sophomore", imageName: "SampleProfile5"),
-                        Person(name: "Lily Bloom", year: "Sophomore", imageName: "SampleProfile6"),
-                        Person(name: "Emma Brooks", year: "Junior", imageName: "SampleProfile1"),
-                        Person(name: "Sofia Hayes", year: "Freshman", imageName: "SampleProfile2"),
-                        Person(name: "Grace Parker", year: "Sophomore", imageName: "SampleProfile3"),
-                        Person(name: "Mia Collins", year: "Freshman", imageName: "SampleProfile4"),
-                        Person(name: "Ella Bennett", year: "Junior", imageName: "SampleProfile5"),
-                        Person(name: "Zoe Mitchell", year: "Sophomore", imageName: "SampleProfile6")
+@MainActor
+private struct RoundPreviewData {
+    let container: ModelContainer
+    let round: Round
 
-                    ]
-                    for person in people {
-                        context.insert(person)
-                    }
-                    try context.save()
-                } catch {
-                    Logger(subsystem: "Blittz", category: "Preview")
-                        .error("Failed to load preview data: \(error.localizedDescription)")
-                }
-            }
+    init(matched: Bool, requestsComplete: Bool, formCreated: Bool) throws {
+        let configuration = ModelConfiguration(isStoredInMemoryOnly: true)
+        container = try ModelContainer(for: Round.self, Match.self, Person.self, configurations: configuration)
+        let context = container.mainContext
+        round = Round(roundNumber: 1)
+        if formCreated {
+            round.requestFormURL = URL(string: "https://docs.google.com/forms/d/e/preview/viewform")
+            round.requestSheetID = "preview"
+        }
+        context.insert(round)
+
+        let roster = [
+            ("Piper Kennedy", "Big", "Sophomore", "SampleProfile1", "Soccer, Music"),
+            ("Chloe Shaw", "Little", "Freshman", "SampleProfile2", "Soccer, Hiking"),
+            ("Olivia Morgan", "Big", "Junior", "SampleProfile3", "Art, Reading"),
+            ("Ava Fields", "Big", "Junior", "SampleProfile4", "Running, Music"),
+            ("Amelia Reed", "Little", "Sophomore", "SampleProfile5", "Art, Reading"),
+            ("Lily Bloom", "Little", "Sophomore", "SampleProfile6", "Music, Running"),
+            ("Emma Brooks", "Big", "Junior", "SampleProfile1", "Cooking, Swimming"),
+            ("Sofia Hayes", "Little", "Freshman", "SampleProfile2", "Theater, Dance"),
+            ("Grace Parker", "Big", "Sophomore", "SampleProfile3", "Dance, Theater"),
+            ("Mia Collins", "Little", "Freshman", "SampleProfile4", "Photography"),
+            ("Ella Bennett", "Big", "Junior", "SampleProfile5", "Photography, Hiking"),
+            ("Zoe Mitchell", "Little", "Sophomore", "SampleProfile6", "Cooking")
+        ]
+        for (name, role, year, image, interests) in roster {
+            let person = Person(name: name, year: year, imageName: image)
+            person.role = role
+            person.interests = interests
+            context.insert(person)
+        }
+        try context.save()
+        guard formCreated else { return }
+        let people = try context.fetch(FetchDescriptor<Person>())
+        let submissions = people.map { RequestSubmission(name: $0.requestLabel, choices: ["", "", ""]) }
+        guard requestsComplete || matched else {
+            try round.recordResponses(Array(submissions.prefix(4)), in: context)
+            return
+        }
+        try round.saveRequestBallots(RequestBallots(submissions: submissions, roster: people), in: context)
+        if matched, let message = try RoundMatching.generate(for: SubmittedRound(round, roster: people), in: context) {
+            preconditionFailure(message)
+        }
     }
 }
 

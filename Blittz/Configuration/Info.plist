@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.googleusercontent.apps.$(GOOGLE_OAUTH_CLIENT_PREFIX)</string>
+			</array>
+		</dict>
+	</array>
+	<key>GIDClientID</key>
+	<string>$(GOOGLE_OAUTH_CLIENT_PREFIX).apps.googleusercontent.com</string>
+	<key>RoundRequestDeploymentID</key>
+	<string>$(ROUND_REQUEST_DEPLOYMENT_ID)</string>
+</dict>
+</plist>

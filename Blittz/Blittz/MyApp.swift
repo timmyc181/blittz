@@ -1,18 +1,37 @@
 import SwiftUI
 import SwiftData
 import OSLog
+import GoogleSignIn
 
 @main struct MyApp: App {
+    @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
+    @State private var session = GoogleSession()
+
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            Group {
+                switch session.state {
+                case .restoring:
+                    ProgressView("Checking Google sign-in…")
+                case .signedOut:
+                    WelcomeView(session: session)
+                case .signedIn:
+                    if hasCompletedOnboarding {
+                        ContentView(accountEmail: session.accountEmail)
+                    } else {
+                        OnboardingView { hasCompletedOnboarding = true }
+                    }
+                }
+            }
+            .task { await session.restore() }
+            .onOpenURL { _ = GIDSignIn.sharedInstance.handle($0) }
         }
-        .modelContainer(for: [Week.self, Match.self, Person.self]) { result in
+        .modelContainer(for: [Round.self, Match.self, Person.self]) { result in
             do {
                 let container = try result.get()
                 let context = container.mainContext
-                if try context.fetchCount(FetchDescriptor<Week>()) == 0 {
-                    context.insert(Week(weekNumber: 1))
+                if try context.fetchCount(FetchDescriptor<Round>()) == 0 {
+                    context.insert(Round(roundNumber: 1))
                 }
 
                 if try context.fetchCount(FetchDescriptor<Person>()) == 0 {

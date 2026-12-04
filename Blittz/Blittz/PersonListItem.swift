@@ -4,17 +4,18 @@ struct PersonListItem: View {
     let person: Person
     let description: String?
 
-    init(person: Person, description: String? = nil) {
+    let imageSize: CGFloat
+
+    init(person: Person, description: String? = nil, imageSize: CGFloat = 44) {
         self.person = person
         self.description = description
+        self.imageSize = imageSize
     }
 
     var body: some View {
         HStack(spacing: 16) {
-            Image(person.imageName)
-                .resizable()
-                .scaledToFill()
-                .frame(width: 52, height: 52)
+            PersonImage(person: person)
+                .frame(width: imageSize, height: imageSize)
                 .clipShape(RoundedRectangle(cornerRadius: 30))
                 .accessibilityHidden(true)
 
@@ -26,7 +27,7 @@ struct PersonListItem: View {
                     Text(description)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
-                        .blendMode(.plusLighter)
+//                        .blendMode(.plusLighter)
 
 
                 }
@@ -40,7 +41,7 @@ struct PersonListItem: View {
 #Preview {
     PersonListItem(
         person: Person(name: "Chloe Shaw", year: "Freshman", imageName: "SampleProfile2"),
-        description: "Week 1"
+        description: "Round 1"
     )
     .padding()
 }

@@ -1,6 +1,6 @@
 import SwiftUI
 
-enum PersonType {
+enum PersonType: String {
     case big
     case little
 
@@ -25,18 +25,8 @@ struct PersonView: View {
     
     @Namespace private var animation
     
-    private var displayName: String {
-        let parts = person.name.split(whereSeparator: { $0.isWhitespace })
-        guard parts.count > 1, let lastInitial = parts.last?.first else {
-            return person.name
-        }
-        return "\(parts.dropLast().joined(separator: " ")) \(lastInitial)."
-    }
-
     private var profileImage: some View {
-        Image(person.imageName)
-            .resizable()
-            .scaledToFill()
+        PersonImage(person: person)
             .frame(width: 44, height: 44)
             .clipShape(RoundedRectangle(cornerRadius: 30))
             .shadow(color: .black.opacity(0.15), radius: 8, y: 3)
@@ -48,34 +38,25 @@ struct PersonView: View {
         Button {
             isShowingPersonSheet = true
         } label: {
-            HStack(spacing: 12) {
-                if type == .big {
-                    profileImage
-                }
+            VStack(alignment: type.horizontalAlignment, spacing: 12) {
+                profileImage
 
-                VStack(alignment: type.horizontalAlignment, spacing: 0) {
-                    Text(displayName)
-                        .accessibilityLabel(person.name)
-                        .font(.headline.weight(.semibold))
-                        .padding(.bottom, 4)
-        
-//                    Text(person.year)
-//                        .font(.subheadline)
-//                        .foregroundStyle(.secondary)
-                }
-
-                if type == .little {
-                    profileImage
-                }
+                Text(person.name)
+                    .font(.headline.weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .foregroundStyle(.primary)
             }
             .multilineTextAlignment(type.textAlignment)
+            .padding(16)
             .frame(maxWidth: .infinity, alignment: type.alignment)
-            .contentShape(Rectangle())
+            .background(Color.cardBackground, in: RoundedRectangle(cornerRadius: 20))
+            .contentShape(RoundedRectangle(cornerRadius: 20))
         }
         .buttonStyle(.plain)
-        .fullscreenSheet(isPresented: $isShowingPersonSheet) {
+        .sheet(isPresented: $isShowingPersonSheet) {
             PersonSheet(person: person)
-                .navigationTransition(.zoom(sourceID: "PERSON", in: animation))
+                .presentationSizing(.form)
+//                .navigationTransition(.zoom(sourceID: "PERSON", in: animation))
 
         }
     }

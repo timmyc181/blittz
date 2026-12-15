@@ -48,20 +48,25 @@ final class RoundRequestForm {
     private(set) var isImporting = false
 
     func importResponses(for round: Round, in context: ModelContext) async {
-        guard !isImporting, let formID = round.requestFormID else { return }
+        guard !isImporting, round.matches.isEmpty, let sheetID = round.requestSheetID else { return }
         isImporting = true
         message = nil
         defer { isImporting = false }
         do {
-            let responses: [RequestSubmission] = try await GoogleFormsScript.run("readRoundRequests", parameters: [formID])
-            guard round.modelContext === context, !round.isDeleted else { return }
-            guard round.matches.isEmpty || !round.hasSubmittedRequests else {
-                throw FormError("Requests are already saved for these matches.")
-            }
+            let rows = try await RoundRequestSheet.rows(sheetID: sheetID, formID: round.requestFormID)
+            try Task.checkCancellation()
+            guard round.modelContext === context, !round.isDeleted, round.matches.isEmpty,
+                  round.requestSheetID == sheetID else { return }
             let people = try context.fetch(FetchDescriptor<Person>())
-            try round.recordResponses(responses, in: context)
-            let ballots = try RequestBallots(submissions: responses, roster: people)
-            try round.saveRequestBallots(ballots, in: context)
+            let responses: [RequestSubmission]
+            do {
+                responses = try RoundRequestSheet.submissions(from: rows, roster: people)
+            } catch {
+                // An unreadable header in a fetched sheet invalidates its previous ballots.
+                try round.recordResponses([], roster: people, in: context)
+                throw error
+            }
+            let ballots = try round.recordResponses(responses, roster: people, in: context).get()
             message = "Imported requests from all \(ballots.count) participants."
         } catch {
             message = error.localizedDescription

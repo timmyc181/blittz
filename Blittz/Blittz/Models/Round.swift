@@ -22,16 +22,24 @@ final class Week {
         return (participants.filter { !hasResponded($0) }, participants.filter(hasResponded))
     }
 
-    func recordResponses(_ responses: [RequestSubmission], in context: ModelContext) throws {
-        let previous = importedRespondents
+    // Progress and eligibility must describe the same read, even if a coordinator deleted a row.
+    @MainActor @discardableResult
+    func recordResponses(_ responses: [RequestSubmission], roster: [Person],
+                         in context: ModelContext) throws -> Result<RequestBallots, Error> {
+        let validation = Result { try RequestBallots(submissions: responses, roster: roster) }
+        let ballots = try? validation.get()
+        let data = try ballots.map { try JSONEncoder().encode($0) }
+        let previousRespondents = importedRespondents
+        let previousRequests = submittedRequests
         importedRespondents = Set(responses.map(\.name)).sorted()
+        submittedRequests = data
         do { try context.save() } catch {
-            importedRespondents = previous
+            importedRespondents = previousRespondents
+            submittedRequests = previousRequests
             throw error
         }
+        return validation
     }
-
-    var hasSubmittedRequests: Bool { submittedRequests != nil }
 
     func loadRequestBallots() throws -> RequestBallots {
         guard let submittedRequests else {
@@ -40,15 +48,6 @@ final class Week {
         let ballots = try JSONDecoder().decode(RequestBallots.self, from: submittedRequests)
         guard ballots.count > 0 else { throw RequestDataError("This round has no submissions yet.") }
         return ballots
-    }
-
-    func saveRequestBallots(_ ballots: RequestBallots, in context: ModelContext) throws {
-        let previous = submittedRequests
-        submittedRequests = try JSONEncoder().encode(ballots)
-        do { try context.save() } catch {
-            submittedRequests = previous
-            throw error
-        }
     }
 
     var requestCreationKey: UUID?

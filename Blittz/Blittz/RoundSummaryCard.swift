@@ -4,147 +4,130 @@ import UIKit
 
 struct RoundSummaryCard: View {
     @Environment(\.modelContext) private var context
-    let form: RoundRequestForm
-    @State private var showingResponses = false
-    @State private var newlyCreatedForm: FormShare?
     @Query(sort: \Person.name) private var people: [Person]
+    @State private var sheet: RequestSheet?
+    @State private var showingShareError = false
+
+    let form: RoundRequestForm
     let round: Round
     let refreshResponses: () async -> Void
 
     var body: some View {
         let progress = round.responseProgress(for: people)
-        let total = progress.pending.count + progress.completed.count
-        Group {
-            if let url = round.requestFormURL {
-                let received = progress.completed.count
-                RoundRequestProgressView(
-                    count: "\(received)/\(total)",
-                    accessibilityCount: "\(received) of \(total) responses",
-                    url: url,
-                    showResponses: { showingResponses = true }
-                )
-            } else {
-                NewRoundRequestView(isCreating: form.isCreating, share: createAndShare) {
-                    if form.isCreating {
-                        HStack {
-                            ProgressView()
-                                .controlSize(.small)
-                            Text("Creating form…")
-                        }
-                    } else {
-                        Label("Share", systemImage: "square.and.arrow.up")
+        let received = progress.completed.count
+        let total = received + progress.pending.count
+
+        VStack(spacing: 24) {
+            RosterIllustration(people: portraits)
+
+            VStack(spacing: 0) {
+                Text("Match requests")
+                    .font(.title3.weight(.semibold))
+                    .accessibilityAddTraits(.isHeader)
+                Button {
+                    sheet = .responses
+                } label: {
+                    HStack(spacing: 4) {
+                        Text("\(received)/\(total) complete").monospacedDigit()
+                        Image(systemName: "chevron.right").font(.caption.weight(.semibold))
                     }
-                } status: {
-                    if let message = form.message {
-                        Text(message).font(.callout).foregroundStyle(.secondary)
-                    }
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .frame(minHeight: 44)
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel("View form responses")
+                .accessibilityValue("\(received) of \(total) responses")
             }
-        }
-        .sheet(item: $newlyCreatedForm) { form in
-            FormShareSheet(url: form.url)
-        }
-        .sheet(isPresented: $showingResponses) {
-            RoundResponsesSheet(pending: progress.pending, completed: progress.completed)
-                .task { await refreshResponses() }
-                .refreshable { await refreshResponses() }
-        }
-        .padding()
-        .background(Color("CardBackground"), in: RoundedRectangle(cornerRadius: 26))
 
-    }
-
-    private func createAndShare() {
-        Task {
-            await form.create(for: round, in: context)
-            guard round.modelContext === context, !round.isDeleted,
-                  let url = round.requestFormURL else { return }
-            newlyCreatedForm = FormShare(url: url)
-        }
-    }
-}
-
-private struct NewRoundRequestView<ShareLabel: View, Status: View>: View {
-    let isCreating: Bool
-    let share: () -> Void
-    @ViewBuilder let shareLabel: () -> ShareLabel
-    @ViewBuilder let status: () -> Status
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Match request form").font(.headline)
-            Button(action: share) {
-                shareLabel()
-                    .fontWeight(.semibold)
-                    .frame(maxWidth: .infinity)
+            Button(action: shareForm) {
+                HStack(spacing: 7) {
+                    if form.isCreating {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Image(systemName: "square.and.arrow.up")
+                    }
+                    Text("Share form")
+                }
+                .font(.headline)
             }
             .controlSize(.large)
-            .buttonStyle(.borderedProminent)
-            .tint(.accentColor)
-            .disabled(isCreating)
-            status()
+            .buttonStyle(.glassProminent)
         }
+        .multilineTextAlignment(.center)
+        .disabled(form.isCreating)
+        .frame(maxWidth: .infinity)
+        .sheet(item: $sheet) { destination in
+            switch destination {
+            case .responses:
+                RoundResponsesSheet(pending: progress.pending, completed: progress.completed)
+                    .task { await refreshResponses() }
+                    .refreshable { await refreshResponses() }
+            case .share(let url):
+                FormShareSheet(url: url)
+            }
+        }
+        .alert("Couldn’t share the match request form", isPresented: $showingShareError) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(form.message ?? "Please try again.")
+        }
+    }
+
+    private var portraits: [Person] {
+        let pictured = people.filter { !$0.imageName.isEmpty || !IntakePhotoLink.links(in: $0.photoURL).isEmpty }
+        let participants = pictured.filter(\.isRoundParticipant)
+        let others = pictured.filter { !$0.isRoundParticipant }
+        return Array((participants + others).prefix(3))
+    }
+
+    private func shareForm() {
+        Task {
+            await form.create(for: round, in: context)
+            guard round.modelContext === context, !round.isDeleted else { return }
+            if let url = round.requestFormURL {
+                sheet = .share(url)
+            } else {
+                showingShareError = true
+            }
+        }
+    }
+
+    private enum RequestSheet: Hashable, Identifiable {
+        case responses
+        case share(URL)
+
+        var id: Self { self }
     }
 }
 
-private struct RoundRequestProgressView: View {
-    let count: String
-    let accessibilityCount: String
-    let url: URL
-    let showResponses: () -> Void
+private struct RosterIllustration: View {
+    let people: [Person]
+
+    private let bars: [(width: CGFloat, fill: CGFloat)] = [(55, 36), (38, 24), (46, 30)]
 
     var body: some View {
-        HStack(spacing: 12) {
-            Button(action: showResponses) {
-                HStack(spacing: 12) {
-                    Image(systemName: "list.clipboard")
-                        .resizable()
-                        .scaledToFit()
-                        .symbolRenderingMode(.monochrome)
-                        .fontWeight(.semibold)
-                        .frame(width: 24, height: 24)
-                        .foregroundStyle(Color(uiColor: .secondaryLabel))
-                        .frame(width: 44, height: 44)
-                        .background(Color(uiColor: .quaternarySystemFill), in: RoundedRectangle(cornerRadius: 10))
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("Match request form")
-                            .font(.headline)
-                        Text("\(count) responses")
-                            .font(.subheadline)
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
-                    }
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(Array(zip(people, bars)), id: \.0.persistentModelID) { person, bar in
+                HStack(spacing: 9) {
+                    PersonImage(person: person)
+                        .frame(width: 22, height: 22)
+                        .clipShape(.rect(cornerRadius: 5))
+                    Capsule()
+                        .fill(.quaternary)
+                        .frame(width: bar.width, height: 7)
+                        .overlay(alignment: .leading) {
+                            Capsule().fill(.tertiary).frame(width: bar.fill)
+                        }
+                        .opacity(0.4)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Match request form")
-            .accessibilityValue(accessibilityCount)
-            .accessibilityHint("Shows form responses")
-
-            ShareLink(item: url) {
-                Label("Share match request form", systemImage: "square.and.arrow.up")
-                    .labelStyle(.iconOnly)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(Color(uiColor: .secondaryLabel))
-                    .frame(width: 32, height: 32)
-                    .background(Color(uiColor: .quaternarySystemFill), in: Circle())
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
         }
+        .rotationEffect(.degrees(-3))
+        .accessibilityHidden(true)
     }
 }
 
-private struct FormShare: Identifiable {
-    let url: URL
-    var id: URL { url }
-}
-
-// Present sharing as soon as the first form creation returns its participant URL.
 private struct FormShareSheet: UIViewControllerRepresentable {
     let url: URL
 
@@ -155,15 +138,11 @@ private struct FormShareSheet: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }
 
-#Preview("Form not created") {
-    PreviewView(requestsComplete: false, formCreated: false) { round in
-        RoundSummaryCard(form: RoundRequestForm(), round: round, refreshResponses: {}).padding()
-    }
-}
-
-#Preview("Collecting responses") {
+#Preview("Match request form") {
     PreviewView(requestsComplete: false) { round in
         RoundSummaryCard(form: RoundRequestForm(), round: round, refreshResponses: {})
             .padding()
+            .frame(maxHeight: .infinity)
+            .background(Color(uiColor: .systemGroupedBackground))
     }
 }

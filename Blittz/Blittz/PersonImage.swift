@@ -6,12 +6,12 @@ struct PersonImage: View {
     var shadowOffsetY: CGFloat = 0
 
     var body: some View {
-        let urls = IntakePhotoLinks.imageURLs(in: person.photoURL)
-        if !urls.isEmpty {
-            ImportedPortrait(urls: urls, placeholder: styled(placeholder)) { image in
+        let links = IntakePhotoLink.links(in: person.photoURL)
+        if !links.isEmpty {
+            ImportedPortrait(links: links, placeholder: styled(placeholder)) { image in
                 styled(image.resizable().scaledToFill())
             }
-                .id(urls)
+            .id(links)
         } else if !person.imageName.isEmpty {
             styled(Image(person.imageName).resizable().scaledToFill())
         } else {
@@ -50,25 +50,29 @@ struct PersonImage: View {
 }
 
 private struct ImportedPortrait<Placeholder: View, Content: View>: View {
-    let urls: [URL]
+    let links: [IntakePhotoLink]
     let placeholder: Placeholder
     let content: (Image) -> Content
-    @State private var index = 0
+    @State private var portrait: CGImage?
 
     var body: some View {
-        AsyncImage(url: urls[index]) { phase in
-            switch phase {
-            case .success(let image):
-                content(image)
-            case .failure:
-                placeholder.task(id: index) {
-                    guard !Task.isCancelled, index + 1 < urls.count else { return }
-                    index += 1
-                }
-            default:
+        Group {
+            if let portrait {
+                content(Image(decorative: portrait, scale: 1))
+            } else {
                 placeholder
             }
         }
-        .id(index)
+        .task {
+            guard portrait == nil else { return }
+            for link in links {
+                let image = try? await link.portrait()
+                guard !Task.isCancelled else { return }
+                if let image {
+                    portrait = image
+                    return
+                }
+            }
+        }
     }
 }

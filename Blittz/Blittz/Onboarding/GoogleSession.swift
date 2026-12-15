@@ -42,7 +42,7 @@ final class GoogleSession {
             return try await GIDSignIn.sharedInstance.signIn(
                 withPresenting: presenter,
                 hint: nil,
-                additionalScopes: GoogleFormsScript.requiredScopes
+                additionalScopes: GoogleFormsScript.requiredScopes + [IntakePhotoLink.driveReadScope]
             ).user
         }
     }
@@ -94,6 +94,10 @@ final class GoogleSession {
                 GIDSignIn.sharedInstance.signOut()
                 throw SignInError.wrongAccount
             }
+            // Older sessions need one sign-in to grant Drive access before portraits start loading.
+            guard user.grantedScopes?.contains(IntakePhotoLink.driveReadScope) == true else {
+                throw SignInError.missingPhotoPermission
+            }
             accountEmail = identity.email
             state = .signedIn
         } catch {
@@ -105,9 +109,10 @@ final class GoogleSession {
     }
 
     private enum SignInError: LocalizedError {
-        case noWindow, verification, wrongAccount, missingPermissions
+        case noWindow, verification, wrongAccount, missingPermissions, missingPhotoPermission
         var errorDescription: String? {
             switch self {
+            case .missingPhotoPermission: "Sign in and allow read-only Google Drive access to load intake photos."
             case .missingPermissions: "Allow Google Forms and Sheets access to manage forms and their responses."
             case .noWindow: "Open Blittz and try signing in again."
             case .verification: "Google couldn’t verify your account. Please sign in again."

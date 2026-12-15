@@ -85,8 +85,8 @@ private struct MatchPortraitPair: View {
                     photos.draw(littlePhoto, in: littleFrame)
                 }
             } symbols: {
-                portrait(big, diameter: diameter).tag(PersonType.big)
-                portrait(little, diameter: diameter).tag(PersonType.little)
+                portrait(big, diameter: diameter, role: .big)
+                portrait(little, diameter: diameter, role: .little)
             }
             .padding(-margin)
         }
@@ -95,10 +95,14 @@ private struct MatchPortraitPair: View {
         .accessibilityHidden(true)
     }
 
-    private func portrait(_ person: Person, diameter: CGFloat) -> some View {
-        PersonImage(person: person)
-            .frame(width: diameter, height: diameter)
-            .clipShape(Circle())
+    private func portrait(_ person: Person, diameter: CGFloat, role: PersonType) -> some View {
+        // Give Canvas one symbol per role, even as the image loader changes child IDs.
+        ZStack {
+            PersonImage(person: person)
+        }
+        .frame(width: diameter, height: diameter)
+        .clipShape(Circle())
+        .tag(role)
     }
 }
 

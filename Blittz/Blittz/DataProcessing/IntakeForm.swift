@@ -70,19 +70,15 @@ enum IntakeForm {
         var identity: String { "\(role.lowercased())|\(IntakeForm.normalized(name))" }
     }
 
-    struct Result {
-        let inserted: Int
-        let updated: Int
+    struct Roster {
+        let entries: [Entry]
         let bigs: Int
-        let littles: Int
-        let duplicateResponses: Int
+        var littles: Int { entries.count - bigs }
 
-        var message: String {
-            var message = "Added \(inserted) people and updated \(updated)."
-            if duplicateResponses > 0 {
-                message += " Used the last response for \(duplicateResponses) repeated entries."
-            }
-            return message
+        init(_ responses: [Entry]) {
+            let unique = Dictionary(responses.map { ($0.identity, $0) }, uniquingKeysWith: { _, latest in latest })
+            entries = Array(unique.values)
+            bigs = entries.count { $0.role == "Big" }
         }
     }
 
@@ -177,7 +173,7 @@ enum IntakeForm {
     }
 
     @MainActor
-    static func save(_ entries: [Entry], source: Source, in container: ModelContainer) throws -> Result {
+    static func save(_ roster: Roster, source: Source, in container: ModelContainer) throws {
         // A separate context keeps a failed import from rolling back unrelated UI edits.
         let context = ModelContext(container)
         context.autosaveEnabled = false
@@ -186,20 +182,14 @@ enum IntakeForm {
         for person in people where person.intakeSourceID == source.id {
             existing[person.intakeIdentity] = person
         }
-        var unique: [String: Entry] = [:]
-        for entry in entries { unique[entry.identity] = entry }
-        var inserted = 0
-        var updated = 0
         do {
-            for entry in unique.values {
+            for entry in roster.entries {
                 let person: Person
                 if let stored = existing[entry.identity] {
                     person = stored
-                    updated += 1
                 } else {
                     person = Person(name: entry.name, year: entry.year, imageName: "")
                     context.insert(person)
-                    inserted += 1
                 }
                 person.name = entry.name
                 person.year = entry.year
@@ -220,9 +210,6 @@ enum IntakeForm {
             context.rollback()
             throw error
         }
-        let bigs = unique.values.filter { $0.role == "Big" }.count
-        return Result(inserted: inserted, updated: updated, bigs: bigs, littles: unique.count - bigs,
-                      duplicateResponses: entries.count - unique.count)
     }
 
     private static func normalized(_ value: String) -> String {

@@ -3,11 +3,12 @@ import SwiftUI
 
 struct ShareIntakeView: View {
     @Environment(\.modelContext) private var context
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("onboarding.googleSheetsLink") private var responseSheetLink = ""
-    @State private var counts: (bigs: Int, littles: Int)?
+    @State private var roster: IntakeForm.Roster?
     @State private var files: GoogleFormsScript.Files?
     @State private var isPreparing = true
-    @State private var isImporting = false
+    @State private var isRefreshing = false
     @State private var message: String?
     let onImportComplete: () -> Void
 
@@ -37,19 +38,8 @@ struct ShareIntakeView: View {
             }
 
             Section {
-                if files != nil {
-                    HStack(spacing: 16) {
-                        rosterCount("Bigs", count: counts?.bigs)
-                        Divider()
-                        rosterCount("Littles", count: counts?.littles)
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.vertical, 4)
-                    .listRowBackground(Color(uiColor: .secondarySystemBackground))
-                } else if isPreparing {
-                    ProgressView("Preparing form…")
-                        .frame(maxWidth: .infinity)
-                        .listRowBackground(Color.clear)
+                if roster != nil || isPreparing || isRefreshing {
+                    rosterRow
                 } else {
                     Button("Try again") { Task { await prepareForm() } }
                         .fontWeight(.bold)
@@ -63,11 +53,12 @@ struct ShareIntakeView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .listSectionSpacing(.compact)
         .scrollContentBackground(.hidden)
         .background(Color(uiColor: .systemBackground))
         .contentMargins(.horizontal, 28, for: .scrollContent)
         .refreshable {
-            if let files { await importResponses(from: files) }
+            if let files { await refreshRoster(from: files) }
         }
         .safeAreaInset(edge: .bottom) {
             if let files {
@@ -79,12 +70,12 @@ struct ShareIntakeView: View {
                     }
                     .buttonStyle(.glassProminent)
 
-                    if let counts, counts.bigs + counts.littles > 0 {
-                        Button("Continue", action: onImportComplete)
+                    if let roster, !roster.entries.isEmpty {
+                        Button("Continue") { importRoster(roster, from: files) }
                             .fontWeight(.bold)
                             .buttonStyle(.glass)
                             .buttonSizing(.flexible)
-                            .disabled(isImporting)
+                            .disabled(isRefreshing)
                     }
                 }
                 .padding(.horizontal, 28)
@@ -95,9 +86,33 @@ struct ShareIntakeView: View {
         .task { if files == nil { await prepareForm() } }
     }
 
-    private func rosterCount(_ label: LocalizedStringKey, count: Int?) -> some View {
+    private var rosterRow: some View {
+        ZStack {
+            if let roster {
+                HStack(spacing: 16) {
+                    rosterCount(roster.bigs == 1 ? "Big" : "Bigs", count: roster.bigs)
+                    Divider()
+                    rosterCount(roster.littles == 1 ? "Little" : "Littles", count: roster.littles)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.vertical, 4)
+                .transition(.opacity)
+            } else {
+                ProgressView()
+                    .controlSize(.small)
+                    .padding()
+                    .accessibilityLabel("Loading roster")
+                    .transition(.opacity)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .animation(reduceMotion ? nil : .snappy, value: roster != nil)
+        .listRowBackground(Color(uiColor: .secondarySystemBackground))
+    }
+
+    private func rosterCount(_ label: LocalizedStringKey, count: Int) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(count?.formatted() ?? "—")
+            Text(count.formatted())
                 .font(.system(.largeTitle, design: .rounded, weight: .bold))
                 .monospacedDigit()
             Text(label)
@@ -119,29 +134,35 @@ struct ShareIntakeView: View {
                 throw IntakeForm.ImportError.invalidLink
             }
             files = result
-            await importResponses(from: result)
+            await refreshRoster(from: result)
         } catch {
             if !Task.isCancelled { message = error.localizedDescription }
         }
     }
 
-    private func importResponses(from files: GoogleFormsScript.Files) async {
-        guard !isImporting else { return }
-        isImporting = true
+    private func refreshRoster(from files: GoogleFormsScript.Files) async {
+        guard !isRefreshing else { return }
+        isRefreshing = true
         message = nil
-        defer { isImporting = false }
+        defer { isRefreshing = false }
         do {
-            let link = "https://docs.google.com/spreadsheets/d/\(files.sheetID)"
-            let source = try IntakeForm.Source(link: link)
-            let rows: [[String]] = try await GoogleFormsScript.run("readIntakeResponses", parameters: [])
-            let entries = try IntakeForm.parse(rows: rows)
+            let entries = try await IntakeSheetImport.responses(from: files.sheetID)
             try Task.checkCancellation()
-            let result = try IntakeForm.save(entries, source: source, in: context.container)
-            counts = (result.bigs, result.littles)
-            responseSheetLink = link
+            roster = IntakeForm.Roster(entries)
         } catch IntakeForm.ImportError.empty {
-            counts = (0, 0)
-            message = "No responses yet. Pull down to refresh after someone submits the form."
+            if !Task.isCancelled { roster = IntakeForm.Roster([]) }
+        } catch {
+            if !Task.isCancelled { message = error.localizedDescription }
+        }
+    }
+
+    private func importRoster(_ roster: IntakeForm.Roster, from files: GoogleFormsScript.Files) {
+        let link = "https://docs.google.com/spreadsheets/d/\(files.sheetID)"
+        do {
+            let source = try IntakeForm.Source(link: link)
+            try IntakeForm.save(roster, source: source, in: context.container)
+            responseSheetLink = link
+            onImportComplete()
         } catch {
             message = error.localizedDescription
         }

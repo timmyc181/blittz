@@ -35,7 +35,6 @@ private struct RoundPreviewData {
         round = Round(roundNumber: 1)
         if formCreated {
             round.requestFormURL = URL(string: "https://docs.google.com/forms/d/e/preview/viewform")
-            round.requestSheetID = "preview"
         }
         context.insert(round)
 
@@ -64,10 +63,10 @@ private struct RoundPreviewData {
         let people = try context.fetch(FetchDescriptor<Person>())
         let submissions = people.map { RequestSubmission(name: $0.requestLabel, choices: ["", "", ""]) }
         guard requestsComplete || matched else {
-            try round.recordResponses(Array(submissions.prefix(4)), in: context)
+            try round.recordResponses(Array(submissions.prefix(4)), roster: people, in: context)
             return
         }
-        try round.saveRequestBallots(RequestBallots(submissions: submissions, roster: people), in: context)
+        _ = try round.recordResponses(submissions, roster: people, in: context).get()
         if matched, let message = try RoundMatching.generate(for: SubmittedRound(round, roster: people), in: context) {
             preconditionFailure(message)
         }

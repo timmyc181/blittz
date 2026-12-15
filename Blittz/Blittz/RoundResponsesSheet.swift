@@ -23,12 +23,20 @@ struct RoundResponsesSheet: View {
     @ViewBuilder
     private func responseSection(_ title: String, people: [Person], opacity: Double = 1) -> some View {
         if !people.isEmpty {
-            Section("\(title) (\(people.count))") {
+            Section {
                 ForEach(people) { person in
                     PersonListItem(person: person, imageSize: 30)
                         .opacity(opacity)
                         .listRowInsets(.vertical, 5)
                 }
+            } header: {
+                HStack {
+                    Text(title)
+                    Spacer()
+                    Text(people.count, format: .number)
+                        .monospacedDigit()
+                }
+                .accessibilityElement(children: .combine)
             }
         }
     }

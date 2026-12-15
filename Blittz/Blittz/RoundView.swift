@@ -19,8 +19,8 @@ struct RoundView: View {
             ScrollView {
                 VStack(spacing: 20) {
                     if round.matches.isEmpty {
+                        Spacer(minLength: 0)
                         RoundSummaryCard(form: form, round: round, refreshResponses: refreshResponses)
-                        Spacer()
                         if readyToMatch {
                             Button(action: makeMatches) {
                                 Label("Make Matches", systemImage: "person.2.fill")
@@ -29,13 +29,10 @@ struct RoundView: View {
                                     .padding(8)
                             }
                             .buttonStyle(.glassProminent)
+                            .disabled(form.isImporting)
                             .transition(.opacity)
-                        } else {
-                            Text(form.isImporting ? "Checking form responses…" : (round.requestFormID == nil ? "Match request form not completed" : form.message ?? "Match request form not completed"))
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
                         }
-                        Spacer()
+                        Spacer(minLength: 0)
                     } else {
                         VStack(spacing: 10) {
                             ForEach(round.matches) { match in
@@ -49,7 +46,7 @@ struct RoundView: View {
                 .animation(reduceMotion ? .easeInOut(duration: 0.2) : .smooth(duration: 0.45), value: round.matches.count)
             }
             .refreshable { await refreshResponses() }
-            .task(id: scenePhase == .active ? round.requestFormID : nil) {
+            .task(id: scenePhase == .active ? round.requestSheetID : nil) {
                 if scenePhase == .active { await refreshResponses() }
             }
             .scrollEdgeEffectStyle(.soft, for: .vertical)
@@ -62,7 +59,6 @@ struct RoundView: View {
     }
 
     private func refreshResponses() async {
-        guard round.requestFormID != nil, round.matches.isEmpty, !readyToMatch else { return }
         await form.importResponses(for: round, in: modelContext)
     }
 

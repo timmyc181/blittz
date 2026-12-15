@@ -20,11 +20,12 @@ struct WelcomeView: View {
                 .accessibilityAddTraits(.isHeader)
 
             Group {
-                if let email = session.accountEmail {
-                    Text("Signed in as \(email).")
-                } else {
-                    Text("Sign in with your @wm.edu Google account.")
-                }
+//                if let email = session.accountEmail {
+//                    Text("Signed in as \(email).")
+//                } else {
+//                    Text("Sign in with your @wm.edu Google account.")
+//                }
+                Text("Matching app for Bigs and Littles")
             }
             .font(.title3)
             .foregroundStyle(.secondary)

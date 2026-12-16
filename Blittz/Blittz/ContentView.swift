@@ -75,7 +75,7 @@ struct ContentView: View {
                 ToolbarSpacer(.flexible, placement: .bottomBar)
                 ToolbarItem(placement: .principal) {
                     if !rounds.isEmpty {
-                        Text("Round \(rounds[currentRoundIndex].roundNumber)")
+                        Text(rounds[currentRoundIndex].displayTitle)
                             .font(.headline)
                             .contentTransition(.numericText(value: Double(rounds[currentRoundIndex].roundNumber)))
                             .animation(.smooth, value: rounds[currentRoundIndex].roundNumber)
@@ -104,6 +104,7 @@ struct ContentView: View {
                     .presentationDragIndicator(.hidden)
             }
             .animation(.smooth, value: isLastRound)
+            .task { prepareInitialRound() }
         }
     }
 
@@ -122,6 +123,21 @@ struct ContentView: View {
 
         withAnimation {
             scrollPosition.scrollTo(id: rounds[index].persistentModelID, anchor: .leading)
+        }
+    }
+
+    private func prepareInitialRound() {
+        do {
+            guard let round = try RoundMatching.prepareInitialRound(in: modelContext) else { return }
+            let id = round.persistentModelID
+            if rounds.contains(where: { $0.persistentModelID == id }) {
+                scrollPosition.scrollTo(id: id, anchor: .leading)
+            } else {
+                pendingRoundID = id
+            }
+        } catch {
+            Logger(subsystem: "Blittz", category: "Persistence")
+                .error("Failed to prepare initial round: \(error.localizedDescription)")
         }
     }
 

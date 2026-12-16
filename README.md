@@ -60,7 +60,7 @@ To run on the simulator, choose a simulator for the run target at the top of Xco
 Running on a physical iPhone is slightly more complicated the first time you set it up. Start by plugging your iPhone into your Mac. You will need to set up your iPhone and Xcode project for development. These steps essentially include:
 
 - Putting your iPhone into developer mode.
-- Changing the †arget team (click on Blittz at the project root, then Targets > Blittz > Signing & Capabilities) to your own personal team (should be your name). When you install the app for the first time on your iPhone, you will have to approve the developer on your phone by going to Settings > General > VPN & Device Management > (your email) > Trust.
+- Changing the target team (click on Blittz at the project root, then Targets > Blittz > Signing & Capabilities) to your own personal team (should be your name). When you install the app for the first time on your iPhone, you will have to approve the developer on your phone by going to Settings > General > VPN & Device Management > (your email) > Trust.
 ### Validation
 Because the current big-little process had already been completed prior to Blittz's completion, we were not able to implement the application during a live matching cycle or collect genuine metrics from participants or the New Member Educator. However, we still validated the system using mock participant data and focused on whether the application consistently followed the rules and requirements of the matching process.
 

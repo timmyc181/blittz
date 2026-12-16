@@ -74,7 +74,7 @@ struct PersonSheet: View {
                 }
                 ForEach(pairings) { match in
                     PersonListItem(person: match.big == person ? match.little : match.big,
-                                   description: "Round \(match.round.roundNumber)")
+                                   description: match.round.displayTitle)
                 }
             }
 

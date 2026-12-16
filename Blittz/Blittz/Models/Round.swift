@@ -57,6 +57,9 @@ final class Week {
     @Attribute(originalName: "weekNumber")
     var roundNumber: Int
 
+    var isInitial: Bool { roundNumber == 0 }
+    var displayTitle: String { isInitial ? "Initial Matches" : "Round \(roundNumber)" }
+
     @Relationship(deleteRule: .cascade, inverse: \Match.round)
     var matches: [Match] = []
 

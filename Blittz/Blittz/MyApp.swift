@@ -26,7 +26,7 @@ import GoogleSignIn
                 let container = try result.get()
                 let context = container.mainContext
                 if try context.fetchCount(FetchDescriptor<Round>()) == 0 {
-                    context.insert(Round(roundNumber: 1))
+                    context.insert(Round(roundNumber: 0))
                 }
 
                 if try context.fetchCount(FetchDescriptor<Person>()) == 0 {
